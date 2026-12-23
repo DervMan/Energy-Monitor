@@ -33,6 +33,18 @@ The first sync backfills about 15 months, which takes a minute or two. After tha
 
 To show it inside Home Assistant, add a **Webpage** dashboard card pointing at `http://<host>:8099`.
 
+## Live tab
+
+Power right now, pushed from Home Assistant about once a second: an animated flow diagram (solar, grid and battery into the house; heat pump, plug groups and the rest out of it), gauges with what it's costing per hour, a rolling chart of the last 5 minutes to an hour, and today's running totals.
+
+Set the sensors under `live:` in `config.yaml` (power sensors in W; kW is converted):
+
+- `grid_power`: a clamp on the meter tails, such as a Shelly EM's second channel. Positive is importing, negative exporting; set `grid_invert: true` if yours reads the other way. With this the house total is grid + solar − battery charging, and *Rest of the house* is whatever the plugs and heat pump don't account for.
+- `heat_pump_power`: the clamp on the heat pump. If unset, a power sensor from the editor's Heat pump section is used.
+- `solar_power`, `battery_power` (positive is charging), `battery_soc`: from the inverter's integration. Their boxes appear once set.
+
+Plugs that report power (W) are included automatically, with nested plugs netted out as on the other tabs. Today's totals are added up from the live readings and saved every minute, so a restart keeps the day (time while the app is down isn't counted). The live view only needs Home Assistant; OVO's data arrives the next day.
+
 ## Monitored plugs
 
 Click **Edit plugs** to add smart plugs, UPS readings and the heat pump meter. Pick each sensor from the list (it shows Home Assistant sensors with long-term statistics in W, kWh or %), name it and put it in a group. Each group gets its own line in the bill.

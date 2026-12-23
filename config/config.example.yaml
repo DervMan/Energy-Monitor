@@ -42,6 +42,17 @@ plug_sync_minutes: 60                # plugs and the heat pump meter; everything
 #     devices:
 #       - { id: sensor.heat_pump_shelly_energy, name: Heat pump }
 
+# Live tab: power sensors (W) read from Home Assistant about once a second.
+# Plugs from the plug editor that report power appear automatically.
+live:
+  grid_power: null          # e.g. sensor.shelly_em_channel_2_power, the clamp on the meter tails (+ import, - export)
+  grid_invert: false        # true if it shows exporting while you're importing
+  heat_pump_power: null     # e.g. sensor.shelly_em_channel_1_power
+  solar_power: null         # inverter PV power, once fitted
+  battery_power: null       # + charging, - discharging
+  battery_invert: false
+  battery_soc: null         # battery charge, %
+
 ovo:
   enabled: true
   # account_id: 1234567     # only needed if you have more than one OVO account

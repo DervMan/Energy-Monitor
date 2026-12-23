@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import json
 import logging
 import time
 from datetime import date, timedelta
@@ -12,6 +13,7 @@ from pathlib import Path
 from aiohttp import web
 
 from . import analysis, bill, config
+from .live import Live
 from . import plugs as plug_store
 from .db import DB
 from .sources import csv_import, homeassistant, ovo, weather
@@ -30,6 +32,18 @@ class Tracker:
         self.last_full = 0.0
         self.sensor_cache = None
         self.background: set = set()
+        self._prices = (0.0, {})
+        self.live = Live(self.cfg, self.db, self.live_prices)
+
+    def live_prices(self) -> dict:
+        """Today's import and export rates (£/kWh), refreshed every 10 minutes."""
+        if time.time() - self._prices[0] > 600:
+            t = analysis.Tariffs(self.cfg["tariffs"], self.db.rates())
+            today = date.today()
+            imp, _ = t.get("electricity", today)
+            exp, _ = t.get("export", today)
+            self._prices = (time.time(), {"import": imp or 0.0, "export": exp or 0.0})
+        return self._prices[1]
 
     def backfill_start(self) -> date:
         return self.cfg["backfill_from"] or (date.today() - timedelta(days=460))
@@ -61,6 +75,8 @@ class Tracker:
                 log.info("%s: %s", name, msg)
             if full:
                 self.last_full = time.time()
+                self._prices = (0.0, {})
+            self.live.reconfigure(self.cfg)
             return results
 
     async def loop(self):
@@ -135,6 +151,7 @@ async def plugs_save(request):
     except (ValueError, TypeError, AttributeError) as e:
         return web.json_response({"ok": False, "message": str(e)}, status=400)
     t.cfg = config.load()
+    t.live.reconfigure(t.cfg)
     # Fetch history for new plugs now; queues behind a sync that's already running.
     task = asyncio.create_task(_plug_sync_soon(t))
     t.background.add(task)
@@ -198,6 +215,34 @@ async def export_csv(request):
                         headers={"Content-Disposition": "attachment; filename=heating-daily.csv"})
 
 
+@routes.get("/api/live")
+async def live_now(request):
+    return web.json_response(request.app["tracker"].live.full())
+
+
+@routes.get("/api/live/stream")
+async def live_stream(request):
+    """Server-sent events: one JSON snapshot a second while the Live tab is open."""
+    t: Tracker = request.app["tracker"]
+    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache",
+                                       "X-Accel-Buffering": "no"})
+    await resp.prepare(request)
+    q: asyncio.Queue = asyncio.Queue()
+    t.live.listeners.add(q)
+    try:
+        while True:
+            try:
+                snap = await asyncio.wait_for(q.get(), 15)
+                await resp.write(f"data: {json.dumps(snap)}\n\n".encode())
+            except asyncio.TimeoutError:
+                await resp.write(b": keep-alive\n\n")
+    except (ConnectionResetError, asyncio.CancelledError):
+        pass
+    finally:
+        t.live.listeners.discard(q)
+    return resp
+
+
 @routes.get("/health")
 async def health(request):
     return web.json_response({"ok": True})
@@ -205,10 +250,12 @@ async def health(request):
 
 async def _start(app):
     app["task"] = asyncio.create_task(app["tracker"].loop())
+    app["tracker"].live.start()
 
 
 async def _stop(app):
     app["task"].cancel()
+    await app["tracker"].live.stop()
 
 
 def make_app() -> web.Application:

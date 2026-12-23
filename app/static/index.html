@@ -17,6 +17,7 @@
   --c-home_lab:#7058c8;--c-rest:#8a99a6;--c-standing:#cfd3d0;--c-price:#6b726e;
   --g1:#2f9c95;--g2:#d4589a;--g3:#7da23a;--g4:#b5762f;--g5:#5b6bd8;--g6:#c0504d;
   --cold:#2f6fbf;--mild:#eceeed;--warm:#d2452f;
+  --solar:#e8a317;--batt:#1d9e75;--house:#2a7fbf;--grid:#7d8a93;
   --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   color-scheme:light;
 }
@@ -28,6 +29,7 @@
   --c-home_lab:#a79bf2;--c-rest:#7f8f9c;--c-standing:#4a514e;--c-price:#9aa5a0;
   --g1:#46b8b0;--g2:#ec7ab4;--g3:#9cc25a;--g4:#d29550;--g5:#8592f0;--g6:#e2726e;
   --cold:#5a9be6;--mild:#2b3330;--warm:#ef6b5b;
+  --solar:#f2b33d;--batt:#3cc39a;--house:#5aa9e6;--grid:#9aa7b0;
   color-scheme:dark;
 }}
 *{box-sizing:border-box}
@@ -71,6 +73,27 @@ button.link.danger{color:var(--bad)}
 .legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--sw);margin-right:6px;vertical-align:-1px}
 .legend span.line::before{height:0;border-top:2px var(--dash,solid) var(--sw);background:none;width:16px;vertical-align:3px;border-radius:0}
 .plot{width:100%;min-height:280px}
+@keyframes flowdash{to{stroke-dashoffset:-24}}
+.fl{fill:none;stroke-linecap:round;stroke-dasharray:4 8;transition:stroke-width .6s,opacity .6s}
+@media (prefers-reduced-motion:no-preference){.fl{animation:flowdash var(--d,1s) linear infinite}.fl.rev{animation-direction:reverse}}
+.fnode rect{stroke-width:1.2}
+.fnode text{fill:var(--ink);font-family:var(--font)}
+.fnode .nm{font-size:14px;font-weight:600}
+.fnode .val{font-size:13px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.live-status{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted)}
+.live-status .dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.live-status.on .dot{background:var(--good);box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 25%,transparent)}
+.live-status.bad .dot{background:var(--bad)}
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+.gauge{text-align:center}
+.gauge svg{width:100%;max-width:200px;display:block;margin:0 auto}
+.gauge .v{font-size:26px;font-weight:650;margin-top:-34px;font-variant-numeric:tabular-nums}
+.gauge .s{font-size:12.5px;color:var(--muted);margin-top:4px;min-height:1.2em}
+.lbars{display:grid;grid-template-columns:minmax(110px,max-content) minmax(0,1fr) 90px;gap:10px 14px;align-items:center;font-size:14px;margin-top:14px}
+.lbars .track{height:12px;border-radius:6px;background:var(--grid);overflow:hidden}
+.lbars .track i{display:block;height:100%;border-radius:6px;transition:width .8s}
+.lbars .v{text-align:right;font-variant-numeric:tabular-nums}
+pre.snip{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:13px}
 .calc-row{display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
 .calc-row input[type=range]{flex:1;min-width:180px;accent-color:var(--ac)}
 .calc-row .t{font-size:20px;font-weight:650;min-width:64px;font-variant-numeric:tabular-nums}
@@ -156,6 +179,7 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
 
 <nav class="tabs" role="tablist" aria-label="Sections">
   <a href="#overview" role="tab" id="t-overview" aria-controls="overview">Overview</a>
+  <a href="#live" role="tab" id="t-live" aria-controls="live">Live</a>
   <a href="#heating" role="tab" id="t-heating" aria-controls="heating">Heating</a>
   <a href="#bill" role="tab" id="t-bill" aria-controls="bill">Bill and plugs</a>
 </nav>
@@ -192,6 +216,49 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
     <h2 id="today-title">Plugs today so far</h2>
     <p class="sub" id="today-sub"></p>
     <div class="tablewrap"><table id="today"></table></div>
+  </div>
+</section>
+
+<!-- ======================= Live ======================= -->
+<section class="tab" id="live" role="tabpanel" aria-labelledby="t-live" hidden>
+  <div class="row between">
+    <div class="live-status" id="live-status" role="status"><span class="dot"></span><span id="live-status-text">Connecting…</span></div>
+    <div class="sub" id="live-prices"></div>
+  </div>
+  <div class="card" id="live-setup" hidden>
+    <h2>Set up the live view</h2>
+    <p class="sub">Name your live power sensors in <code>config/config.yaml</code>, then press Sync now. Plugs that report power (W) appear automatically. Solar and battery boxes appear once their sensors are added.</p>
+<pre class="snip">live:
+  grid_power: sensor.shelly_em_channel_2_power      # clamp on the meter tails
+  heat_pump_power: sensor.shelly_em_channel_1_power # clamp on the heat pump
+  # grid_invert: true            # if it shows exporting when you're importing
+  # solar_power: sensor.inverter_pv_power
+  # battery_power: sensor.inverter_battery_power   # + charging, - discharging
+  # battery_soc: sensor.inverter_battery_soc</pre>
+  </div>
+  <div class="card">
+    <h2>Where your power is going right now</h2>
+    <p class="sub">Moving dashes show which way power is flowing; thicker lines carry more.</p>
+    <div id="flow" style="margin-top:10px"></div>
+  </div>
+  <div class="card"><div class="gauges" id="gauges"></div></div>
+  <div class="card">
+    <div class="row between">
+      <h2>Rolling power</h2>
+      <div class="seg" role="group" aria-label="Window" id="rollwin">
+        <button type="button" data-w="300" aria-pressed="true">5 minutes</button>
+        <button type="button" data-w="900" aria-pressed="false">15 minutes</button>
+        <button type="button" data-w="3600" aria-pressed="false">Hour</button>
+      </div>
+    </div>
+    <div class="legend" id="roll-legend"></div>
+    <div class="plot" id="roll" style="min-height:300px"></div>
+  </div>
+  <div class="card">
+    <h2>Today so far</h2>
+    <p class="sub" id="ltoday-sub"></p>
+    <div class="grid4" id="ltoday-tiles" style="margin-top:12px"></div>
+    <div class="lbars" id="ltoday-bars"></div>
   </div>
 </section>
 
@@ -1083,6 +1150,180 @@ function renderData() {
 }
 function renderBill() { safe(renderHist, 'hist'); safe(renderDevices, 'devices'); safe(renderData, 'sources'); }
 
+// ---------------------------------------------------------------- live
+let LIVE_ES = null, LIVE = null, LIVE_WIN = 300, LIVE_SHAPE = '', LIVE_PEAK = {};
+const fmtW = v => v == null ? '–' : Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(2) + ' kW' : Math.round(Math.abs(v)) + ' W';
+const svgEsc = esc;
+
+function liveNodes(L) {
+  const c = L.configured, now = L.now;
+  const left = [];
+  if (c.solar) left.push({id: 'solar', name: 'Solar', colour: css('--solar')});
+  if (c.grid) left.push({id: 'grid', name: 'Grid', colour: css('--grid')});
+  if (c.battery) left.push({id: 'battery', name: 'Battery', colour: css('--batt')});
+  const right = [];
+  if (c.heat_pump) right.push({id: 'heat_pump', name: 'Heat pump', colour: COLOR.heating_elec || css('--ac')});
+  for (const g of L.groups_meta) if (now.groups[g.key] != null) right.push({id: 'g:' + g.key, name: g.name, colour: COLOR[g.key] || css('--g1')});
+  if (now.rest != null) right.push({id: 'rest', name: 'Rest of the house', colour: COLOR.rest || css('--c-rest')});
+  return {left, right};
+}
+function buildFlow(L) {
+  const {left, right} = liveNodes(L);
+  const shape = left.map(n => n.id).join() + '|' + right.map(n => n.id).join();
+  if (shape === LIVE_SHAPE && $('#flow svg')) return;
+  LIVE_SHAPE = shape;
+  const W = 780, NW = 170, NH = 52, gap = 14, rows = Math.max(left.length, right.length, 3);
+  const H = rows * (NH + gap) + 10, HX = 305, HW = 170, HH = 84, HY = H / 2 - HH / 2;
+  const colY = (n, i) => (H - n * (NH + gap) + gap) / 2 + i * (NH + gap);
+  const tint = c => `fill:color-mix(in srgb, ${c} 14%, var(--card));stroke:${c}`;
+  let paths = '', nodes = '';
+  left.forEach((n, i) => {
+    const y = colY(left.length, i), cy = y + NH / 2, ty = HY + HH / 2 + (i - (left.length - 1) / 2) * 18;
+    paths += `<path id="fp-${n.id}" class="fl" stroke="${n.colour}" d="M${20 + NW} ${cy} C${(20 + NW + HX) / 2} ${cy} ${(20 + NW + HX) / 2} ${ty} ${HX} ${ty}"/>`;
+    nodes += `<g class="fnode"><rect x="20" y="${y}" width="${NW}" height="${NH}" rx="10" style="${tint(n.colour)}"/><text class="nm" x="${20 + NW / 2}" y="${y + 20}" text-anchor="middle">${svgEsc(n.name)}</text><text class="val" id="fv-${n.id}" x="${20 + NW / 2}" y="${y + 39}" text-anchor="middle">–</text></g>`;
+  });
+  right.forEach((n, i) => {
+    const y = colY(right.length, i), cy = y + NH / 2, x = W - 20 - NW, sy = HY + HH / 2 + (i - (right.length - 1) / 2) * Math.min(14, HH / right.length);
+    paths += `<path id="fp-${n.id}" class="fl" stroke="${n.colour}" d="M${HX + HW} ${sy} C${(HX + HW + x) / 2} ${sy} ${(HX + HW + x) / 2} ${cy} ${x} ${cy}"/>`;
+    nodes += `<g class="fnode"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="10" style="${tint(n.colour)}"/><text class="nm" x="${x + NW / 2}" y="${y + 20}" text-anchor="middle">${svgEsc(n.name)}</text><text class="val" id="fv-${n.id}" x="${x + NW / 2}" y="${y + 39}" text-anchor="middle">–</text></g>`;
+  });
+  nodes += `<g class="fnode"><rect x="${HX}" y="${HY}" width="${HW}" height="${HH}" rx="12" style="${tint(css('--house'))};stroke-width:1.8"/><text class="nm" x="${HX + HW / 2}" y="${HY + 24}" text-anchor="middle">House</text><text class="nm" id="fv-house" x="${HX + HW / 2}" y="${HY + 47}" text-anchor="middle" style="font-size:18px">–</text><text class="val" id="fv-cost" x="${HX + HW / 2}" y="${HY + 68}" text-anchor="middle">–</text></g>`;
+  $('#flow').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Live power flow between grid, solar, battery, the house and what's using it">${paths}${nodes}</svg>`;
+}
+function setFlow(id, w, reverse) {
+  const p = document.getElementById('fp-' + id); if (!p) return;
+  const a = Math.abs(w || 0);
+  p.setAttribute('stroke-width', Math.max(1.2, Math.min(10, a / 280)).toFixed(1));
+  p.style.setProperty('--d', Math.max(0.3, 2.2 - a / 1500).toFixed(2) + 's');
+  p.classList.toggle('rev', !!reverse);
+  p.style.opacity = a < 15 ? 0.15 : 1;
+}
+const setText = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
+
+function gauge(id, label, colour) {
+  return `<div class="gauge"><div class="label">${esc(label)}</div><svg viewBox="0 0 160 92" aria-hidden="true"><path d="M14 84 A66 66 0 0 1 146 84" fill="none" stroke="var(--grid)" stroke-width="12" stroke-linecap="round"/><path id="ga-${id}" d="M14 84 A66 66 0 0 1 146 84" fill="none" stroke="${colour}" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" style="transition:stroke-dasharray .8s"/></svg><div class="v" id="gv-${id}">–</div><div class="s" id="gs-${id}"></div></div>`;
+}
+function buildGauges(L) {
+  const c = L.configured;
+  let h = gauge('house', 'House', css('--house'));
+  if (c.heat_pump) h += gauge('hp', 'Heat pump', COLOR.heating_elec || css('--ac'));
+  if (c.solar) h += gauge('solar', 'Solar', css('--solar'));
+  if (c.battery || c.soc) h += gauge('batt', 'Battery', css('--batt'));
+  h += `<div class="gauge"><div class="label">Costing right now</div><div class="v" id="gv-cost" style="margin-top:28px;font-size:34px">–</div><div class="s" id="gs-cost"></div></div>`;
+  $('#gauges').innerHTML = h;
+}
+function setGauge(id, value, max, sub) {
+  const a = document.getElementById('ga-' + id); if (!a) return;
+  const pct = max ? Math.max(0, Math.min(100, value / max * 100)) : 0;
+  a.setAttribute('stroke-dasharray', `${pct.toFixed(1)} 100`);
+}
+function peak(key, v, floor) {   // gauge scale: the highest seen, rounded up to a whole kW
+  LIVE_PEAK[key] = Math.max(LIVE_PEAK[key] || floor, Math.ceil((Math.abs(v || 0) + 1) / 1000) * 1000);
+  return LIVE_PEAK[key];
+}
+
+function rollTraces(L, hist) {
+  const c = L.configured, x = hist.map(h => new Date(h[0] * 1000));
+  const t = [{name: 'House', idx: 1, colour: css('--house'), dash: 'solid'}];
+  if (c.solar) t.push({name: 'Solar', idx: 2, colour: css('--solar'), dash: 'dash'});
+  if (c.heat_pump) t.push({name: 'Heat pump', idx: 3, colour: COLOR.heating_elec || css('--ac'), dash: 'dot'});
+  if (c.grid) t.push({name: 'Grid (below zero is export)', idx: 4, colour: css('--grid'), dash: 'solid'});
+  if (c.battery) t.push({name: 'Battery (above zero is charging)', idx: 5, colour: css('--batt'), dash: 'dashdot'});
+  $('#roll-legend').innerHTML = legendHTML(t.map(s => [s.name, s.colour, true, s.dash !== 'solid']));
+  return {meta: t, traces: t.map(s => ({x, y: hist.map(h => h[s.idx]), name: s.name, type: 'scatter', mode: 'lines',
+    line: {color: s.colour, width: 2, dash: s.dash, shape: 'spline', smoothing: .4}, hovertemplate: `${s.name}: %{y:.0f} W<extra></extra>`}))};
+}
+let ROLL_META = [];
+function drawRoll(L, hist) {
+  const r = rollTraces(L, hist.slice(-LIVE_WIN));
+  ROLL_META = r.meta;
+  plot('roll', r.traces, {height: 300, hovermode: 'x unified', margin: {t: 8, b: 36},
+    xaxis: {type: 'date', tickformat: '%H:%M', showgrid: false}, yaxis: {ticksuffix: ' W', zeroline: true, zerolinecolor: css('--muted')}});
+}
+
+function renderLiveToday(L) {
+  const T = L.today, k = T.kwh, c = L.configured, now = L.now;
+  $('#ltoday-sub').textContent = `Added up from the live readings${T.since && T.since !== '00:00' ? `, since ${T.since} when the app started today` : ' since midnight'}. Cost is energy only, at today's rates, without the standing charge.`;
+  const tiles = [];
+  tiles.push([now.partial ? 'Used by measured parts' : 'House used', kwh(k.house)]);
+  if (c.grid) tiles.push(['Cost so far', gbp(k.cost)], ['From the grid', kwh(k.import)]);
+  if (c.grid && (c.solar || k.export > 0)) tiles.push(['Sent to the grid', kwh(k.export)]);
+  if (c.solar) tiles.push(['Solar made', kwh(k.solar)], ['Solar used at home', k.solar > 0.01 ? Math.round(k.solar_home / k.solar * 100) + '%' : '–']);
+  if (c.heat_pump) tiles.push(['Heat pump', kwh(k.heat_pump)]);
+  const el = $('#ltoday-tiles'); el.className = 'calc';
+  el.innerHTML = tiles.map(([l, v]) => `<div class="tile"><div class="label">${esc(l)}</div><div class="v">${v}</div></div>`).join('');
+  const bars = [];
+  if (c.heat_pump) bars.push(['Heat pump', k.heat_pump, COLOR.heating_elec || css('--ac')]);
+  for (const g of L.groups_meta) if (T.groups[g.key] != null) bars.push([g.name, T.groups[g.key], COLOR[g.key] || css('--g1')]);
+  if (!now.partial) bars.push(['Rest of the house', k.rest, COLOR.rest]);
+  const mx = Math.max(0.001, ...bars.map(b => b[1]));
+  $('#ltoday-bars').innerHTML = bars.map(([n, v, col]) => `<span>${esc(n)}</span><div class="track"><i style="width:${(v / mx * 100).toFixed(1)}%;background:${col}"></i></div><span class="v">${kwh(v)}</span>`).join('');
+}
+
+function applyLive(L) {
+  LIVE = L;
+  const st = $('#live-status'), c = L.configured, n = L.now;
+  const anything = c.grid || c.heat_pump || c.solar || L.groups_meta.length;
+  $('#live-setup').hidden = !!(c.grid || c.heat_pump);
+  st.className = 'live-status ' + (L.connected ? 'on' : L.error ? 'bad' : '');
+  setText('live-status-text', L.connected ? `Live from Home Assistant${L.stale_seconds != null && L.stale_seconds > 30 ? ` · no change for ${L.stale_seconds}s` : ''}`
+    : L.error ? `Not connected: ${L.error}. Retrying…` : anything ? 'Connecting…' : 'No live sensors set up yet');
+  setText('live-prices', L.prices?.import ? `Import ${num(L.prices.import * 100, 2)}p/kWh${L.prices.export ? ` · export ${num(L.prices.export * 100, 2)}p/kWh` : ''}` : '');
+  buildFlow(L);
+  if (!$('#gv-house')) buildGauges(L);
+  setText('fv-solar', fmtW(n.solar));
+  setText('fv-grid', n.grid == null ? '–' : n.grid >= 0 ? `Importing ${fmtW(n.grid)}` : `Exporting ${fmtW(n.grid)}`);
+  setText('fv-battery', n.battery == null ? (n.soc != null ? `${Math.round(n.soc)}%` : '–') : `${n.battery >= 0 ? 'Charging' : 'Using'} ${fmtW(n.battery)}${n.soc != null ? ` · ${Math.round(n.soc)}%` : ''}`);
+  setText('fv-house', fmtW(n.house) + (n.partial ? '+' : ''));
+  setText('fv-cost', L.cost_per_hour == null ? (n.partial ? 'measured parts only' : '') : `${L.cost_per_hour >= 0 ? 'costing' : 'earning'} ${Math.abs(L.cost_per_hour * 100).toFixed(1)}p an hour`);
+  setText('fv-heat_pump', fmtW(n.heat_pump));
+  for (const g of L.groups_meta) setText('fv-g:' + g.key, fmtW(n.groups[g.key]));
+  setText('fv-rest', fmtW(n.rest));
+  setFlow('solar', n.solar); setFlow('grid', n.grid, (n.grid || 0) < 0); setFlow('battery', n.battery, (n.battery || 0) > 0);
+  setFlow('heat_pump', n.heat_pump); setFlow('rest', n.rest);
+  for (const g of L.groups_meta) setFlow('g:' + g.key, n.groups[g.key]);
+  setGauge('house', n.house, peak('house', n.house, 3000)); setText('gv-house', fmtW(n.house)); setText('gs-house', `scale 0–${peak('house', n.house, 3000) / 1000} kW`);
+  setGauge('hp', n.heat_pump, peak('hp', n.heat_pump, 2000)); setText('gv-hp', fmtW(n.heat_pump)); setText('gs-hp', n.heat_pump > 30 ? 'running' : 'idle');
+  setGauge('solar', n.solar, peak('solar', n.solar, 3000)); setText('gv-solar', fmtW(n.solar)); setText('gs-solar', n.house ? `${Math.min(100, Math.round((n.solar || 0) / n.house * 100))}% of what the house is using` : '');
+  setGauge('batt', n.soc ?? 0, 100); setText('gv-batt', n.soc != null ? `${Math.round(n.soc)}%` : fmtW(n.battery)); setText('gs-batt', n.battery == null ? '' : `${n.battery >= 0 ? 'charging' : 'discharging'} ${fmtW(n.battery)}`);
+  const ce = $('#gv-cost');
+  if (ce) {
+    ce.textContent = L.cost_per_hour == null ? '–' : `${L.cost_per_hour < 0 ? '−' : ''}${Math.abs(L.cost_per_hour * 100).toFixed(1)}p/h`;
+    ce.className = 'v ' + (L.cost_per_hour != null && L.cost_per_hour < 0 ? 'good' : '');
+    setText('gs-cost', L.cost_per_hour == null ? 'needs the grid clamp' : L.cost_per_hour < 0 ? "exporting: you're being paid" : 'importing from the grid');
+  }
+  renderLiveToday(L);
+}
+function liveTick(L) {
+  applyLive(L);
+  const el = $('#roll');
+  if (!el.classList.contains('js-plotly-plot') || !ROLL_META.length) return;
+  const t = new Date(L.ts * 1000), row = [L.ts, L.now.house, L.now.solar, L.now.heat_pump, L.now.grid, L.now.battery];
+  Plotly.extendTraces(el, {x: ROLL_META.map(() => [t]), y: ROLL_META.map(m => [row[m.idx]])}, ROLL_META.map((_, i) => i), LIVE_WIN);
+}
+async function startLive() {
+  stopLive();
+  LIVE_SHAPE = '';
+  $('#gauges').innerHTML = '';
+  const L = await (await fetch('api/live')).json();
+  applyLive(L);
+  drawRoll(L, L.history || []);
+  settle('live');
+  if (window.EventSource) {
+    LIVE_ES = new EventSource('api/live/stream');
+    LIVE_ES.onmessage = e => { try { liveTick(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+    LIVE_ES.onerror = () => { const st = $('#live-status'); if (st && LIVE_ES && LIVE_ES.readyState !== 1) { st.className = 'live-status bad'; setText('live-status-text', 'Lost the connection to the server. Reconnecting…'); } };
+  }
+}
+function stopLive() { if (LIVE_ES) { LIVE_ES.close(); LIVE_ES = null; } }
+$('#rollwin').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#rollwin').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  LIVE_WIN = +b.dataset.w;
+  const L = await (await fetch('api/live')).json();
+  drawRoll(L, L.history || []);
+});
+
 // ---------------------------------------------------------------- plug editor
 let SENSORS = [];
 const dlg = $('#plugs-dlg');
@@ -1200,7 +1441,7 @@ $('#plugs-form').addEventListener('submit', async e => {
 document.addEventListener('click', e => { if (e.target.closest('[data-open-plugs]')) openPlugs(); });
 
 // ---------------------------------------------------------------- tabs, loading
-const RENDER = {overview: () => safe(renderOverview, 'explain'), heating: renderHeating, bill: renderBill};
+const RENDER = {overview: () => safe(renderOverview, 'explain'), live: () => startLive().catch(err => setText('live-status-text', `Couldn't start the live view: ${err}`)), heating: renderHeating, bill: renderBill};
 // Re-measure the visible tab's charts once the page has settled. Drawing happens while the cards
 // above are still being filled in, so the first measurement can be off; this is what switching
 // tabs and back used to fix by hand.
@@ -1209,6 +1450,7 @@ function settle(tab) {
 }
 function renderTab(tab, force) {
   if (!DATA) return;
+  if (tab === 'live') { if (force || !LIVE_ES) RENDER.live(); return; }
   if (force || !DRAWN[tab]) { RENDER[tab](); DRAWN[tab] = true; }
   settle(tab);
   setTimeout(() => settle(tab), 150);
@@ -1217,6 +1459,7 @@ function renderTab(tab, force) {
 function showTab() {
   const t = (location.hash || '#overview').slice(1);
   TAB = RENDER[t] ? t : 'overview';
+  if (TAB !== 'live') stopLive();
   for (const k of Object.keys(RENDER)) {
     $('#' + k).hidden = k !== TAB;
     $('#t-' + k).setAttribute('aria-selected', String(k === TAB));

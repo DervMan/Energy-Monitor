@@ -19,7 +19,16 @@ DEFAULTS: dict = {
     "sync_interval_hours": 6,
     "plug_sync_minutes": 60,              # plugs and the heat pump meter sync more often, for "today so far"
     "boiler_electric_per_gas_kwh": 0.015, # boiler pump and fan, as a share of the gas burned for heating
-    "plugs": {},                          # seed for the plug editor; once saved there, data/plugs.json wins
+    "plugs": {},
+    "live": {                             # Live tab sensors (W). Plugs that report power are picked up automatically.
+        "grid_power": None,               # e.g. the Shelly channel clamped on the meter tails: + importing, - exporting
+        "grid_invert": False,             # true if your sensor reads the other way round
+        "heat_pump_power": None,          # e.g. the Shelly channel on the heat pump
+        "solar_power": None,              # inverter's PV power
+        "battery_power": None,            # + charging, - discharging
+        "battery_invert": False,
+        "battery_soc": None,              # battery charge, %
+    },                          # seed for the plug editor; once saved there, data/plugs.json wins
     "backfill_from": None,                # defaults to 15 months before today
     "gas": {
         "keep_supply": True,              # false = gas supply capped after switch (standing charge saved)
