@@ -1323,7 +1323,7 @@ function buildFlow(L) {
   LIVE_SHAPE = shape;
   const many = right.length > 6;
   const W = 780, NW = many ? 200 : 170, NH = many ? 44 : 52, gap = many ? 8 : 14, rows = Math.max(left.length, right.length, 3);
-  const H = rows * (NH + gap) + 10, HX = 305, HW = 170, HH = 84, HY = H / 2 - HH / 2;
+  const H = Math.max(rows * (NH + gap) + 10, 120), HX = 305, HW = 170, HH = 104, HY = H / 2 - HH / 2;
   const colY = (n, i) => (H - n * (NH + gap) + gap) / 2 + i * (NH + gap);
   const tint = c => `fill:color-mix(in srgb, ${c} 14%, var(--card));stroke:${c}`;
   let paths = '', nodes = '';
@@ -1337,7 +1337,7 @@ function buildFlow(L) {
     paths += `<path id="fp-${n.id}" class="fl" stroke="${n.colour}" d="M${HX + HW} ${sy} C${(HX + HW + x) / 2} ${sy} ${(HX + HW + x) / 2} ${cy} ${x} ${cy}"/>`;
     nodes += `<g class="fnode"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="10" style="${tint(n.colour)}"/><text class="nm" x="${x + NW / 2}" y="${y + NH * 0.4}" text-anchor="middle"${many ? ' style="font-size:13px"' : ''}>${svgEsc(n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name)}</text><text class="val" id="fv-${n.id}" x="${x + NW / 2}" y="${y + NH * 0.78}" text-anchor="middle">–</text></g>`;
   });
-  nodes += `<g class="fnode"><rect x="${HX}" y="${HY}" width="${HW}" height="${HH}" rx="12" style="${tint(css('--house'))};stroke-width:1.8"/><text class="nm" x="${HX + HW / 2}" y="${HY + 24}" text-anchor="middle">House</text><text class="nm" id="fv-house" x="${HX + HW / 2}" y="${HY + 47}" text-anchor="middle" style="font-size:18px">–</text><text class="val" id="fv-cost" x="${HX + HW / 2}" y="${HY + 68}" text-anchor="middle">–</text></g>`;
+  nodes += `<g class="fnode"><rect x="${HX}" y="${HY}" width="${HW}" height="${HH}" rx="12" style="${tint(css('--house'))};stroke-width:1.8"/><text class="nm" x="${HX + HW / 2}" y="${HY + 24}" text-anchor="middle">House</text><text class="nm" id="fv-house" x="${HX + HW / 2}" y="${HY + 48}" text-anchor="middle" style="font-size:18px">–</text><text class="val" id="fv-house-a" x="${HX + HW / 2}" y="${HY + 68}" text-anchor="middle" style="font-size:14px;fill:var(--ink)"></text><text class="val" id="fv-cost" x="${HX + HW / 2}" y="${HY + 88}" text-anchor="middle">–</text></g>`;
   $('#flow').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Live power flow between grid, solar, battery, the house and what's using it">${paths}${nodes}</svg>`;
 }
 function setFlow(id, w, reverse) {
@@ -1472,12 +1472,20 @@ function applyLive(L) {
   setText('fv-grid', n.grid == null ? '–' : `${n.grid >= 0 ? 'Importing' : 'Exporting'} ${fmtW(n.grid)}${C.grid ? ` · ${fmtA(C.grid)}` : ''}`);
   setText('fv-battery', n.battery == null ? (n.soc != null ? `${Math.round(n.soc)}%` : '–') : `${n.battery >= 0 ? 'Charging' : 'Using'} ${fmtW(n.battery)}${n.soc != null ? ` · ${Math.round(n.soc)}%` : ''}`);
   setText('fv-house', fmtW(n.house) + (n.partial ? '+' : ''));
+  setText('fv-house-a', C.house ? fmtA(C.house) : '');
   setText('fv-cost', L.cost_per_hour == null ? (n.partial ? 'measured parts only' : '') : `${L.cost_per_hour >= 0 ? 'costing' : 'earning'} ${Math.abs(L.cost_per_hour * 100).toFixed(1)}p an hour`);
   setText('fv-heat_pump', wa(n.heat_pump, C.heat_pump));
-  for (const g of L.groups_meta) setText('fv-g:' + g.key, fmtW(n.groups[g.key]));
+  // A group's current is its plugs' currents added up; approximate, since currents at different
+  // power factors don't add exactly, so it's always marked ≈.
+  const volts = C.volts || 240;
+  for (const g of L.groups_meta) {
+    const ds = (L.devices_meta || []).filter(d => d.group === g.key && C.devices[d.name]);
+    const ga = ds.length ? {a: ds.reduce((x, d) => x + C.devices[d.name].a, 0), est: true} : (n.groups[g.key] != null ? {a: n.groups[g.key] / volts, est: true} : null);
+    setText('fv-g:' + g.key, wa(n.groups[g.key], ga));
+  }
   (L.devices_meta || []).forEach((d, i) => { setText('fv-d' + i, wa(n.devices[d.name], C.devices[d.name])); setFlow('d' + i, n.devices[d.name]); });
   renderDeviceTiles(L);
-  setText('fv-rest', fmtW(n.rest));
+  setText('fv-rest', wa(n.rest, n.rest != null ? {a: n.rest / volts, est: true} : null));
   setFlow('solar', n.solar); setFlow('grid', n.grid, (n.grid || 0) < 0); setFlow('battery', n.battery, (n.battery || 0) > 0);
   setFlow('heat_pump', n.heat_pump); setFlow('rest', n.rest);
   for (const g of L.groups_meta) setFlow('g:' + g.key, n.groups[g.key]);
