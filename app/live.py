@@ -288,6 +288,9 @@ class Live:
             k["battery_out"] += max(0.0, -v["battery"]) * h
         for g, w in v["groups"].items():
             self.today["groups"][g] = self.today["groups"].get(g, 0.0) + w * h
+        devs = self.today.setdefault("devices", {})
+        for name, w in v["devices"].items():
+            devs[name] = devs.get(name, 0.0) + w * h
 
     # ---------------------------------------------------------------- output
     def _snapshot(self, v: dict) -> dict:
@@ -304,11 +307,14 @@ class Live:
             "stale_seconds": round(time.time() - self.last_msg) if self.last_msg else None,
             "configured": {k: bool(s[k]) for k in ("grid", "solar", "battery", "soc", "heat_pump")},
             "groups_meta": [{"key": g["key"], "name": g["name"]} for g in s["groups"]],
+            "devices_meta": [{"name": d["name"], "group": g["key"], "inside": d.get("inside")}
+                             for g in s["groups"] for d in g["devices"]],
             "now": v,
             "cost_per_hour": cost_h,
             "prices": p,
             "today": {"since": self.today.get("since"), "kwh": {k: round(x, 4) for k, x in self.today["kwh"].items()},
-                      "groups": {k: round(x, 4) for k, x in self.today["groups"].items()}},
+                      "groups": {k: round(x, 4) for k, x in self.today["groups"].items()},
+                      "devices": {k: round(x, 4) for k, x in self.today.get("devices", {}).items()}},
         }
 
     def full(self) -> dict:

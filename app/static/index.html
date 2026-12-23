@@ -93,6 +93,13 @@ button.link.danger{color:var(--bad)}
 .lbars .track{height:12px;border-radius:6px;background:var(--grid);overflow:hidden}
 .lbars .track i{display:block;height:100%;border-radius:6px;transition:width .8s}
 .lbars .v{text-align:right;font-variant-numeric:tabular-nums}
+.dtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:12px}
+.dtile{border:1px solid var(--line);border-left:4px solid var(--sw);border-radius:0 10px 10px 0;padding:10px 14px;background:var(--bg)}
+.dtile .n{font-weight:600;font-size:14.5px;line-height:1.3}
+.dtile .g{font-size:12px;color:var(--muted)}
+.dtile .w{font-size:24px;font-weight:650;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.dtile .t{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dtile.off .w{color:var(--muted)}
 pre.snip{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:13px}
 .calc-row{display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
 .calc-row input[type=range]{flex:1;min-width:180px;accent-color:var(--ac)}
@@ -237,11 +244,22 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
   # battery_soc: sensor.inverter_battery_soc</pre>
   </div>
   <div class="card">
-    <h2>Where your power is going right now</h2>
+    <div class="row between">
+      <h2>Where your power is going right now</h2>
+      <div class="seg" role="group" aria-label="Show" id="flowmode">
+        <button type="button" data-m="group" aria-pressed="true">By group</button>
+        <button type="button" data-m="device" aria-pressed="false">By device</button>
+      </div>
+    </div>
     <p class="sub">Moving dashes show which way power is flowing; thicker lines carry more.</p>
     <div id="flow" style="margin-top:10px"></div>
   </div>
   <div class="card"><div class="gauges" id="gauges"></div></div>
+  <div class="card">
+    <h2>Every device right now</h2>
+    <p class="sub">Each monitored plug, live, with what it's used so far today. A plug that sits behind another is shown on its own and taken out of the one in front.</p>
+    <div class="dtiles" id="dtiles"></div>
+  </div>
   <div class="card">
     <div class="row between">
       <h2>Rolling power</h2>
@@ -1151,7 +1169,7 @@ function renderData() {
 function renderBill() { safe(renderHist, 'hist'); safe(renderDevices, 'devices'); safe(renderData, 'sources'); }
 
 // ---------------------------------------------------------------- live
-let LIVE_ES = null, LIVE = null, LIVE_WIN = 300, LIVE_SHAPE = '', LIVE_PEAK = {};
+let LIVE_ES = null, LIVE = null, LIVE_WIN = 300, LIVE_SHAPE = '', LIVE_PEAK = {}, FLOW_MODE = 'group';
 const fmtW = v => v == null ? '–' : Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(2) + ' kW' : Math.round(Math.abs(v)) + ' W';
 const svgEsc = esc;
 
@@ -1163,7 +1181,11 @@ function liveNodes(L) {
   if (c.battery) left.push({id: 'battery', name: 'Battery', colour: css('--batt')});
   const right = [];
   if (c.heat_pump) right.push({id: 'heat_pump', name: 'Heat pump', colour: COLOR.heating_elec || css('--ac')});
-  for (const g of L.groups_meta) if (now.groups[g.key] != null) right.push({id: 'g:' + g.key, name: g.name, colour: COLOR[g.key] || css('--g1')});
+  if (FLOW_MODE === 'device') {
+    (L.devices_meta || []).forEach((d, i) => { if (now.devices[d.name] != null) right.push({id: 'd' + i, name: d.name, colour: COLOR[d.group] || css('--g1')}); });
+  } else {
+    for (const g of L.groups_meta) if (now.groups[g.key] != null) right.push({id: 'g:' + g.key, name: g.name, colour: COLOR[g.key] || css('--g1')});
+  }
   if (now.rest != null) right.push({id: 'rest', name: 'Rest of the house', colour: COLOR.rest || css('--c-rest')});
   return {left, right};
 }
@@ -1172,7 +1194,8 @@ function buildFlow(L) {
   const shape = left.map(n => n.id).join() + '|' + right.map(n => n.id).join();
   if (shape === LIVE_SHAPE && $('#flow svg')) return;
   LIVE_SHAPE = shape;
-  const W = 780, NW = 170, NH = 52, gap = 14, rows = Math.max(left.length, right.length, 3);
+  const many = right.length > 6;
+  const W = 780, NW = many ? 200 : 170, NH = many ? 44 : 52, gap = many ? 8 : 14, rows = Math.max(left.length, right.length, 3);
   const H = rows * (NH + gap) + 10, HX = 305, HW = 170, HH = 84, HY = H / 2 - HH / 2;
   const colY = (n, i) => (H - n * (NH + gap) + gap) / 2 + i * (NH + gap);
   const tint = c => `fill:color-mix(in srgb, ${c} 14%, var(--card));stroke:${c}`;
@@ -1185,7 +1208,7 @@ function buildFlow(L) {
   right.forEach((n, i) => {
     const y = colY(right.length, i), cy = y + NH / 2, x = W - 20 - NW, sy = HY + HH / 2 + (i - (right.length - 1) / 2) * Math.min(14, HH / right.length);
     paths += `<path id="fp-${n.id}" class="fl" stroke="${n.colour}" d="M${HX + HW} ${sy} C${(HX + HW + x) / 2} ${sy} ${(HX + HW + x) / 2} ${cy} ${x} ${cy}"/>`;
-    nodes += `<g class="fnode"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="10" style="${tint(n.colour)}"/><text class="nm" x="${x + NW / 2}" y="${y + 20}" text-anchor="middle">${svgEsc(n.name)}</text><text class="val" id="fv-${n.id}" x="${x + NW / 2}" y="${y + 39}" text-anchor="middle">–</text></g>`;
+    nodes += `<g class="fnode"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="10" style="${tint(n.colour)}"/><text class="nm" x="${x + NW / 2}" y="${y + NH * 0.4}" text-anchor="middle"${many ? ' style="font-size:13px"' : ''}>${svgEsc(n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name)}</text><text class="val" id="fv-${n.id}" x="${x + NW / 2}" y="${y + NH * 0.78}" text-anchor="middle">–</text></g>`;
   });
   nodes += `<g class="fnode"><rect x="${HX}" y="${HY}" width="${HW}" height="${HH}" rx="12" style="${tint(css('--house'))};stroke-width:1.8"/><text class="nm" x="${HX + HW / 2}" y="${HY + 24}" text-anchor="middle">House</text><text class="nm" id="fv-house" x="${HX + HW / 2}" y="${HY + 47}" text-anchor="middle" style="font-size:18px">–</text><text class="val" id="fv-cost" x="${HX + HW / 2}" y="${HY + 68}" text-anchor="middle">–</text></g>`;
   $('#flow').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Live power flow between grid, solar, battery, the house and what's using it">${paths}${nodes}</svg>`;
@@ -1281,6 +1304,8 @@ function applyLive(L) {
   setText('fv-cost', L.cost_per_hour == null ? (n.partial ? 'measured parts only' : '') : `${L.cost_per_hour >= 0 ? 'costing' : 'earning'} ${Math.abs(L.cost_per_hour * 100).toFixed(1)}p an hour`);
   setText('fv-heat_pump', fmtW(n.heat_pump));
   for (const g of L.groups_meta) setText('fv-g:' + g.key, fmtW(n.groups[g.key]));
+  (L.devices_meta || []).forEach((d, i) => { setText('fv-d' + i, fmtW(n.devices[d.name])); setFlow('d' + i, n.devices[d.name]); });
+  renderDeviceTiles(L);
   setText('fv-rest', fmtW(n.rest));
   setFlow('solar', n.solar); setFlow('grid', n.grid, (n.grid || 0) < 0); setFlow('battery', n.battery, (n.battery || 0) > 0);
   setFlow('heat_pump', n.heat_pump); setFlow('rest', n.rest);
@@ -1304,6 +1329,26 @@ function liveTick(L) {
   const t = new Date(L.ts * 1000), row = [L.ts, L.now.house, L.now.solar, L.now.heat_pump, L.now.grid, L.now.battery];
   Plotly.extendTraces(el, {x: ROLL_META.map(() => [t]), y: ROLL_META.map(m => [row[m.idx]])}, ROLL_META.map((_, i) => i), LIVE_WIN);
 }
+function renderDeviceTiles(L) {
+  const n = L.now, T = L.today, gname = Object.fromEntries(L.groups_meta.map(g => [g.key, g.name]));
+  const tiles = [];
+  if (L.configured.heat_pump) tiles.push({name: 'Heat pump', group: 'Heating', colour: COLOR.heating_elec || css('--ac'), w: n.heat_pump, kwh: T.kwh.heat_pump});
+  for (const d of L.devices_meta || []) tiles.push({name: d.name, group: gname[d.group] + (d.inside ? `, behind ${d.inside}` : ''), colour: COLOR[d.group] || css('--g1'), w: n.devices[d.name], kwh: (T.devices || {})[d.name]});
+  if (n.rest != null) tiles.push({name: 'Rest of the house', group: 'Everything not on a plug', colour: COLOR.rest, w: n.rest, kwh: T.kwh.rest});
+  $('#dtiles').innerHTML = tiles.length ? tiles.map(t => `<div class="dtile${t.w == null || t.w < 1 ? ' off' : ''}" style="--sw:${t.colour}"><div class="n">${esc(t.name)}</div><div class="g">${esc(t.group)}</div><div class="w">${t.w == null ? '–' : fmtW(t.w)}</div><div class="t">${t.kwh != null ? `${kwh(t.kwh)} today` : ''}${t.w != null && n.house > 0 && !n.partial ? ` · ${Math.round(t.w / n.house * 100)}% of the house now` : ''}</div></div>`).join('')
+    : '<p class="sub">No live devices yet. Plugs with a power (W) sensor appear here.</p>';
+}
+$('#flowmode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#flowmode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  FLOW_MODE = b.dataset.m;
+  try { localStorage.setItem('flowMode', FLOW_MODE); } catch (err) { /* private window */ }
+  if (LIVE) { LIVE_SHAPE = ''; applyLive(LIVE); }
+});
+try {
+  const m = localStorage.getItem('flowMode');
+  if (m === 'device' || m === 'group') { FLOW_MODE = m; $('#flowmode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.m === m))); }
+} catch (err) { /* private window */ }
 async function startLive() {
   stopLive();
   LIVE_SHAPE = '';
