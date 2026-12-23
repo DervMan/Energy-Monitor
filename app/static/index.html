@@ -17,7 +17,7 @@
   --c-home_lab:#7058c8;--c-rest:#8a99a6;--c-standing:#cfd3d0;--c-price:#6b726e;
   --g1:#2f9c95;--g2:#d4589a;--g3:#7da23a;--g4:#b5762f;--g5:#5b6bd8;--g6:#c0504d;
   --cold:#2f6fbf;--mild:#eceeed;--warm:#d2452f;
-  --solar:#e8a317;--batt:#1d9e75;--house:#2a7fbf;--grid:#7d8a93;
+  --solar:#e8a317;--batt:#1d9e75;--house:#2a7fbf;--gridpwr:#7d8a93;
   --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   color-scheme:light;
 }
@@ -29,7 +29,7 @@
   --c-home_lab:#a79bf2;--c-rest:#7f8f9c;--c-standing:#4a514e;--c-price:#9aa5a0;
   --g1:#46b8b0;--g2:#ec7ab4;--g3:#9cc25a;--g4:#d29550;--g5:#8592f0;--g6:#e2726e;
   --cold:#5a9be6;--mild:#2b3330;--warm:#ef6b5b;
-  --solar:#f2b33d;--batt:#3cc39a;--house:#5aa9e6;--grid:#9aa7b0;
+  --solar:#f2b33d;--batt:#3cc39a;--house:#5aa9e6;--gridpwr:#9aa7b0;
   color-scheme:dark;
 }}
 *{box-sizing:border-box}
@@ -1159,7 +1159,7 @@ function liveNodes(L) {
   const c = L.configured, now = L.now;
   const left = [];
   if (c.solar) left.push({id: 'solar', name: 'Solar', colour: css('--solar')});
-  if (c.grid) left.push({id: 'grid', name: 'Grid', colour: css('--grid')});
+  if (c.grid) left.push({id: 'grid', name: 'Grid', colour: css('--gridpwr')});
   if (c.battery) left.push({id: 'battery', name: 'Battery', colour: css('--batt')});
   const right = [];
   if (c.heat_pump) right.push({id: 'heat_pump', name: 'Heat pump', colour: COLOR.heating_elec || css('--ac')});
@@ -1216,6 +1216,7 @@ function setGauge(id, value, max, sub) {
   const a = document.getElementById('ga-' + id); if (!a) return;
   const pct = max ? Math.max(0, Math.min(100, value / max * 100)) : 0;
   a.setAttribute('stroke-dasharray', `${pct.toFixed(1)} 100`);
+  a.style.opacity = pct < 0.5 ? 0 : 1;   // round caps would otherwise leave dots at both ends at zero
 }
 function peak(key, v, floor) {   // gauge scale: the highest seen, rounded up to a whole kW
   LIVE_PEAK[key] = Math.max(LIVE_PEAK[key] || floor, Math.ceil((Math.abs(v || 0) + 1) / 1000) * 1000);
@@ -1227,7 +1228,7 @@ function rollTraces(L, hist) {
   const t = [{name: 'House', idx: 1, colour: css('--house'), dash: 'solid'}];
   if (c.solar) t.push({name: 'Solar', idx: 2, colour: css('--solar'), dash: 'dash'});
   if (c.heat_pump) t.push({name: 'Heat pump', idx: 3, colour: COLOR.heating_elec || css('--ac'), dash: 'dot'});
-  if (c.grid) t.push({name: 'Grid (below zero is export)', idx: 4, colour: css('--grid'), dash: 'solid'});
+  if (c.grid) t.push({name: 'Grid (below zero is export)', idx: 4, colour: css('--gridpwr'), dash: 'solid'});
   if (c.battery) t.push({name: 'Battery (above zero is charging)', idx: 5, colour: css('--batt'), dash: 'dashdot'});
   $('#roll-legend').innerHTML = legendHTML(t.map(s => [s.name, s.colour, true, s.dash !== 'solid']));
   return {meta: t, traces: t.map(s => ({x, y: hist.map(h => h[s.idx]), name: s.name, type: 'scatter', mode: 'lines',
