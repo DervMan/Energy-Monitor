@@ -112,6 +112,12 @@ button.link.danger{color:var(--bad)}
   #hist-dlg{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}
   #hist-dlg .dlg-head{position:sticky;top:0;background:var(--card);z-index:1;padding-top:calc(16px + env(safe-area-inset-top,0px))}
 }
+.wx{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 18px}
+.wx svg{width:54px;height:44px;flex:none}
+.wx .big{font-size:22px;font-weight:650;margin:0}
+.wx .meter{flex:1;min-width:160px;max-width:320px}
+.wx .meter .track{height:8px;border-radius:4px;background:var(--grid);overflow:hidden;margin-top:6px}
+.wx .meter .track i{display:block;height:100%;background:var(--solar);border-radius:4px;transition:width .8s}
 pre.snip{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:13px}
 .calc-row{display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
 .calc-row input[type=range]{flex:1;min-width:180px;accent-color:var(--ac)}
@@ -209,6 +215,7 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
     <div class="row between">
       <div class="label" id="period-label">Comparing</div>
       <div class="seg" role="group" aria-label="Comparison period" id="periods">
+        <button type="button" data-p="today" aria-pressed="false">Today</button>
         <button type="button" data-p="month" aria-pressed="true">Last month</button>
         <button type="button" data-p="mtd" aria-pressed="false">This month so far</button>
         <button type="button" data-p="30" aria-pressed="false">Last 30 days</button>
@@ -226,8 +233,16 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
     <p class="sub" id="drivers-sub" style="margin-top:12px"></p>
   </div>
   <div class="card">
-    <h2>Heating follows the weather. The home lab doesn't.</h2>
-    <p class="sub">Daily energy over the last 12 months. The strip underneath shows how cold each day was: blue for cold, red for warm.</p>
+    <div class="row between">
+      <h2>Heating follows the weather. The home lab doesn't.</h2>
+      <div class="seg" role="group" aria-label="Range" id="tlrange">
+        <button type="button" data-r="today" aria-pressed="false">Today</button>
+        <button type="button" data-r="7" aria-pressed="false">7 days</button>
+        <button type="button" data-r="30" aria-pressed="false">30 days</button>
+        <button type="button" data-r="365" aria-pressed="true">12 months</button>
+      </div>
+    </div>
+    <p class="sub" id="tl-sub">Daily energy over the last 12 months. The strip underneath shows how cold each day was: blue for cold, red for warm.</p>
     <div class="legend" id="tl-legend"></div>
     <div class="plot tall" id="timeline"></div>
   </div>
@@ -243,6 +258,11 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
   <div class="row between">
     <div class="live-status" id="live-status" role="status"><span class="dot"></span><span id="live-status-text">Connecting…</span></div>
     <div class="sub" id="live-prices"></div>
+  </div>
+  <div class="card wx" id="wx" hidden aria-live="polite">
+    <span id="wx-icon" aria-hidden="true"></span>
+    <div><div class="big" id="wx-temp">–</div><div class="sub" id="wx-desc"></div></div>
+    <div class="meter" id="wx-light" hidden><div class="label">Sunshine in the garden</div><div class="sub" id="wx-lux"></div><div class="track"><i id="wx-bar" style="width:0"></i></div></div>
   </div>
   <div class="card" id="live-setup" hidden>
     <h2>Set up the live view</h2>
@@ -574,6 +594,7 @@ function agg(from, to) {
   }
   r.total = Object.values(r.cost).reduce((a, b) => a + b, 0);
   r.temp = r.temps.length ? r.temps.reduce((a, b) => a + b, 0) / r.temps.length : null;
+  r.hrs = r.days * 24;
   return r;
 }
 function decompose(A, B) {
@@ -586,6 +607,7 @@ function decompose(A, B) {
     price += A.kwh[k] * (pA - pB);
   }
   rows.standing = A.cost.standing - B.cost.standing;
+  rows.export = (A.cost.export || 0) - (B.cost.export || 0);
   rows.price = price;
   return rows;
 }
@@ -599,6 +621,12 @@ function renderOverview() {
     return;
   }
   const last = D(days[days.length - 1].date);
+  if (PERIOD === 'today') {
+    renderOverviewToday().catch(err => { $('#headline').textContent = "Couldn't load today"; $('#explain').textContent = String(err); });
+    safe(() => renderTimeline(last), 'timeline');
+    safe(renderToday, 'today');
+    return;
+  }
   const P = periods(PERIOD, last), A = agg(...P.a), B = agg(...P.b), dz = decompose(A, B);
   const diff = A.total - B.total, pct = B.total ? diff / B.total * 100 : 0;
   $('#period-label').textContent = `${P.aName} (${fmtDay(P.a[0])}–${fmtDay(P.a[1])}) compared with ${P.bName}`;
@@ -615,7 +643,7 @@ function renderOverview() {
     bits.push(`Outside it averaged ${A.temp.toFixed(1)}°C, ${word} ${P.bName}.`);
   }
   if (hasGroup('home_lab')) {
-    const w = x => x.days ? x.kwh.home_lab / x.days / 24 * 1000 : 0;
+    const w = x => x.hrs ? x.kwh.home_lab / x.hrs * 1000 : 0;
     bits.push(`The home lab cost ${gbp(A.cost.home_lab)} (${Math.round(w(A))} W on average, ${Math.round(w(B))} W before), a change of ${sgbp(dz.home_lab || 0)}.`);
   }
   if (Math.abs(dz.price) >= 0.5) bits.push(`Rate changes added ${sgbp(dz.price)}.`);
@@ -639,22 +667,24 @@ function renderKpis(A, B, P) {
   const delta = (a, b) => Math.abs(a - b) < 0.5 ? 'about the same as' : `${sgbp(a - b)} on`;
   const cards = [];
   const card = (label, big, text, spark, colour) => cards.push({label, big, text, spark, colour});
-  card('Total bill', gbp0(A.total), `${delta(A.total, B.total)} ${P.bName}. ${gbp(A.total / Math.max(A.days, 1))} a day; electricity ${kwh(A.elec)}${A.gas ? `, gas ${kwh(A.gas)}` : ''}.`, 'total', css('--ink'));
+  card(A.isToday ? 'Today so far' : 'Total bill', A.isToday ? gbp(A.total) : gbp0(A.total), A.isToday
+    ? `${delta(A.total, B.total)} ${P.bName}. Electricity ${kwh(A.elec)} up to ${TODAY.as_of}${TODAY.gas_missing ? '; gas not included' : ''}.`
+    : `${delta(A.total, B.total)} ${P.bName}. ${gbp(A.total / Math.max(A.days, 1))} a day; electricity ${kwh(A.elec)}${A.gas ? `, gas ${kwh(A.gas)}` : ''}.`, 'total', css('--ink'));
   const heatA = A.cost.heating_gas + A.cost.heating_elec, heatB = B.cost.heating_gas + B.cost.heating_elec;
   card('Heating', gbp0(heatA), `${pctOf(heatA, A.total)} of the bill, ${delta(heatA, heatB)} ${P.bName}. Gas ${kwh(A.kwh.heating_gas)}, electric ${kwh(A.kwh.heating_elec)}.`, ['heating_gas', 'heating_elec'], COLOR.heating_gas);
   const sorted = [...GROUPS].sort((a, b) => A.cost[b.key] - A.cost[a.key]);
   const main = GROUPS.find(g => g.key === 'home_lab') || sorted[0];
   if (main) {
-    const w = A.days ? A.kwh[main.key] / A.days / 24 * 1000 : 0;
+    const w = A.hrs ? A.kwh[main.key] / A.hrs * 1000 : 0;
     card(main.name, gbp0(A.cost[main.key]), `${Math.round(w)} W on average: ${pctOf(A.cost[main.key], A.total)} of the bill, ${pctOf(A.cost[main.key], elecCost)} of electricity. About ${gbp0(w / 1000 * 8766 * priceNow)} a year at today's rate.`, main.key, COLOR[main.key]);
   }
   const others = sorted.filter(g => g !== main);
-  const restLine = `Rest of the house: ${gbp(A.cost.rest)} (${kwh(A.kwh.rest / Math.max(A.days, 1))} a day).`;
+  const restLine = A.isToday ? `Rest of the house: ${gbp(A.cost.rest)} so far.` : `Rest of the house: ${gbp(A.cost.rest)} (${kwh(A.kwh.rest / Math.max(A.days, 1))} a day).`;
   if (others.length) {
     const sum = others.reduce((a, g) => a + A.cost[g.key], 0);
     card(others.length === 1 ? others[0].name : 'Other plugs', gbp0(sum), others.map(g => `${g.name} ${gbp(A.cost[g.key])}`).join(', ') + `. ${restLine}`, others.map(g => g.key), COLOR[others[0].key]);
   } else {
-    card('Rest of the house', gbp0(A.cost.rest), `${kwh(A.kwh.rest / Math.max(A.days, 1))} a day of everything that isn't heating or on a monitored plug.`, 'rest', COLOR.rest);
+    card('Rest of the house', gbp0(A.cost.rest), A.isToday ? `${kwh(A.kwh.rest)} so far of everything that isn't heating or on a monitored plug.` : `${kwh(A.kwh.rest / Math.max(A.days, 1))} a day of everything that isn't heating or on a monitored plug.`, 'rest', COLOR.rest);
   }
   $('#kpis').innerHTML = cards.map((c, i) => `<div class="card kpi"><div class="label">${esc(c.label)}</div><div class="big">${c.big}</div><div class="sub">${esc(c.text)}</div><div class="spark" id="spark${i}" aria-hidden="true"></div></div>`).join('');
   cards.forEach((c, i) => {
@@ -674,7 +704,8 @@ function renderWhere(A, B, P, dz, diff) {
       kwh: (A.kwh.hot_water_gas + A.kwh.hot_water_elec) - (B.kwh.hot_water_gas + B.kwh.hot_water_elec)},
     ...GROUPS.map(g => ({key: g.key, label: g.name, colour: COLOR[g.key], v: dz[g.key] || 0, kwh: A.kwh[g.key] - B.kwh[g.key]})),
     {key: 'rest', label: 'Rest of the house', colour: COLOR.rest, v: dz.rest || 0, kwh: A.kwh.rest - B.kwh.rest},
-    {key: 'standing', label: 'Standing charges', colour: COLOR.standing, v: dz.standing || 0, note: `${A.days} days against ${B.days}`},
+    {key: 'standing', label: 'Standing charges', colour: COLOR.standing, v: dz.standing || 0, note: A.isToday ? 'so far today' : `${A.days} days against ${B.days}`},
+    {key: 'export', label: 'Solar export', colour: css('--solar'), v: dz.export || 0, note: 'what the grid paid you'},
     {key: 'price', label: 'Price changes', colour: css('--c-price'), v: dz.price || 0, note: 'same usage, different rates'},
   ].filter(p => Math.abs(p.v) >= 0.005);
   const up = diff >= 0;
@@ -719,8 +750,78 @@ function renderWhere(A, B, P, dz, diff) {
     (newPlugs.length ? ` Some plugs only have readings from part-way through (${newPlugs.map(d => `${d.name} from ${fmtDs(d.first)}`).join(', ')}). Before that their use counted as Rest of the house, so part of the shift between those lines is the new plug, not a real change.` : '');
 }
 
+// ---- Today: from the clamps and plugs, because OVO's data arrives the next day
+let TODAY = null, TODAY_AT = 0, TL_RANGE = '365';
+async function fetchToday(force) {
+  if (!force && TODAY && Date.now() - TODAY_AT < 60000) return TODAY;
+  TODAY = await (await fetch('api/today')).json();
+  TODAY_AT = Date.now();
+  return TODAY;
+}
+function todayAgg(d, isToday) {
+  const r = {days: 1, kwh: {}, cost: {}, temps: [], devices: {}, devDays: {}, elec: d.house, gas: 0, expected: 1, isToday, hrs: d.covered_hours || 0};
+  CATS.forEach(([k]) => { r.kwh[k] = 0; r.cost[k] = 0; });
+  for (const [k, v] of Object.entries(d.kwh)) r.kwh[k] = (r.kwh[k] || 0) + v;
+  for (const [k, v] of Object.entries(d.cost)) r.cost[k] = (r.cost[k] || 0) + v;
+  r.total = Object.values(r.cost).reduce((a, b) => a + b, 0);
+  const t = d.hours.map(h => h.temp).filter(x => x != null);
+  r.temp = t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
+  return r;
+}
+async function renderOverviewToday() {
+  const T = await fetchToday();
+  const A = todayAgg(T.today, true), B = todayAgg(T.yesterday_same_time, false), dz = decompose(A, B);
+  const today = D(T.today.date), yday = D(T.yesterday_same_time.date);
+  const P = {a: [today, today], b: [yday, yday], aName: 'today so far', bName: `yesterday by ${T.as_of}`};
+  const diff = A.total - B.total, pct = B.total ? diff / B.total * 100 : 0;
+  $('#period-label').textContent = `Today up to ${T.as_of}, compared with yesterday up to the same time`;
+  const h = $('#headline');
+  h.textContent = Math.abs(diff) < 0.05 ? `Today so far: ${gbp(A.total)}, about the same as yesterday by ${T.as_of}`
+    : `Today so far: ${gbp(A.total)}, ${diff > 0 ? 'up' : 'down'} ${gbp(Math.abs(diff))} (${diff > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)}%) on yesterday by ${T.as_of}`;
+  h.className = 'headline ' + (diff >= 0.05 ? 'bad' : diff <= -0.05 ? 'good' : '');
+  const bits = [];
+  if (!T.has_grid) bits.push('Only the parts on a plug or clamp are counted: add the whole-house clamp for the full picture.');
+  bits.push(`Electricity so far: ${kwh(A.elec)}, against ${kwh(B.elec)} yesterday by this time.`);
+  if (A.temp != null && B.temp != null && Math.abs(A.temp - B.temp) >= 0.5) bits.push(`It's been ${Math.abs(A.temp - B.temp).toFixed(1)}°C ${A.temp < B.temp ? 'colder' : 'milder'} than yesterday.`);
+  if (hasGroup('home_lab') && A.hrs) bits.push(`The home lab has averaged ${Math.round(A.kwh.home_lab / A.hrs * 1000)} W.`);
+  if (T.gas_missing) bits.push("Gas isn't included: it isn't measured live, and OVO's figures arrive tomorrow.");
+  $('#explain').textContent = bits.join(' ');
+  safe(() => renderKpis(A, B, P), 'kpis');
+  safe(() => renderWhere(A, B, P, dz, diff), 'wc-rows');
+}
+
+function renderTimelineToday() {
+  const T = TODAY;
+  const hours = T.today.hours, yhours = T.yesterday.hours;
+  const x = hours.map(h => h.t);
+  const cats = [['heating_elec', 'Heating (electric)'], ...T.groups.map(g => [g.key, g.name]), ['rest', 'Rest of the house']]
+    .filter(([k]) => hours.some(h => h.kwh && (h.kwh[k] || 0) > 0));
+  const traces = cats.map(([k, l]) => ({x, y: hours.map(h => h.kwh ? (h.kwh[k] || 0) : null), name: l, type: 'bar', marker: {color: COLOR[k]},
+    hovertemplate: `${l}: %{y:.2f} kWh<extra></extra>`}));
+  // yesterday's whole-house figure for each hour, moved onto today's clock
+  traces.push({x: yhours.map(h => new Date(new Date(h.t).getTime() + 864e5).toISOString()), y: yhours.map(h => h.house ?? null), name: 'Yesterday',
+    type: 'scatter', mode: 'lines', line: {color: css('--muted'), width: 1.6, dash: 'dot', shape: 'hv'}, hovertemplate: 'Yesterday: %{y:.2f} kWh<extra></extra>'});
+  const temps = hours.map(h => h.temp ?? null);
+  traces.push({x, y: [0], z: [temps], type: 'heatmap', yaxis: 'y2', zmin: -2, zmax: 22, showscale: false,
+    colorscale: [[0, css('--cold')], [.5, css('--mild')], [1, css('--warm')]], hovertemplate: '%{x|%H:%M}: %{z:.1f}°C<extra></extra>'});
+  $('#tl-legend').innerHTML = legendHTML([...cats.map(([k, l]) => [l, COLOR[k]]), ['Yesterday, whole house', css('--muted'), true, true]]);
+  $('#tl-sub').textContent = `Hour by hour today, up to ${T.as_of}, from the whole-house clamp, the heat pump and your plugs. The dotted line is yesterday. The strip underneath is the outside temperature.` +
+    (T.gas_missing ? ' Gas heating isn\'t shown: it isn\'t measured live.' : '');
+  const day0 = T.today.date + 'T00:00:00', day1 = S(addDays(D(T.today.date), 1)) + 'T00:00:00';
+  plot('timeline', traces, {height: 380, barmode: 'stack', bargap: .12, hovermode: 'x unified', margin: {b: 30},
+    yaxis: {domain: [0.16, 1], title: {text: 'kWh an hour', font: {size: 12}}, rangemode: 'tozero'},
+    yaxis2: {domain: [0, 0.09], visible: false, fixedrange: true},
+    xaxis: {type: 'date', tickformat: '%H:%M', dtick: 3 * 3600e3, anchor: 'y2', showgrid: false, range: [day0, day1]}});
+}
+
 function renderTimeline(last) {
-  const from = S(addDays(last, -364));
+  if (TL_RANGE === 'today') {
+    fetchToday().then(() => safe(renderTimelineToday, 'timeline')).catch(err => emptyPlot('timeline', `Couldn't load today: ${err}`));
+    return;
+  }
+  const span = +TL_RANGE;
+  $('#tl-sub').textContent = `Daily energy over the last ${span === 365 ? '12 months' : span + ' days'}. The strip underneath shows how cold each day was: blue for cold, red for warm.`;
+  const from = S(addDays(last, -(span - 1)));
   const ds = BILL.days.filter(d => d.date >= from);
   if (!ds.length) { emptyPlot('timeline', 'No data yet.'); return; }
   const sw = DATA.switch_date;
@@ -746,7 +847,8 @@ function renderTimeline(last) {
   plot('timeline', traces, {height: 380, hovermode: 'x unified', margin: {b: 30},
     yaxis: {domain: [0.16, 1], title: {text: 'kWh a day', font: {size: 12}}, rangemode: 'tozero'},
     yaxis2: {domain: [0, 0.09], visible: false, fixedrange: true},
-    xaxis: {type: 'date', tickformat: '%b', dtick: 'M1', anchor: 'y2', showgrid: false},
+    xaxis: TL_RANGE === '365' ? {type: 'date', tickformat: '%b', dtick: 'M1', anchor: 'y2', showgrid: false}
+      : {type: 'date', tickformat: '%-d %b', dtick: (TL_RANGE === '7' ? 1 : 7) * 864e5, anchor: 'y2', showgrid: false},
     shapes, annotations: ann});
 }
 
@@ -1309,6 +1411,49 @@ function renderLiveToday(L) {
   $('#ltoday-bars').innerHTML = bars.map(([n, v, col]) => `<span>${esc(n)}</span><div class="track"><i style="width:${(v / mx * 100).toFixed(1)}%;background:${col}"></i></div><span class="v">${kwh(v)}</span>`).join('');
 }
 
+// ---- current weather and garden light
+const WMO = {0: 'Clear', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle',
+  56: 'Freezing drizzle', 57: 'Freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain', 71: 'Light snow',
+  73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains', 80: 'Light showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Heavy snow showers',
+  95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Thunderstorm with hail'};
+function luxWord(l) {
+  if (l < 10) return 'dark';
+  if (l < 200) return 'very dull';
+  if (l < 1000) return 'dull';
+  if (l < 5000) return 'bright cloud';
+  if (l < 20000) return 'bright';
+  return 'sunny';
+}
+function wxIcon(w, lux) {
+  const code = w ? w.code : null, night = w && w.is_day === 0;
+  const sunAmt = lux != null ? Math.max(0.15, Math.min(1, Math.log10(Math.max(lux, 1)) / Math.log10(30000))) : (code != null && code <= 1 ? 1 : 0.5);
+  const cloudy = code != null && code >= 2, rain = code != null && ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)), snow = code != null && ((code >= 71 && code <= 77) || code === 85 || code === 86);
+  let g = night ? `<circle cx="22" cy="18" r="11" style="fill:var(--muted)"/><circle cx="27" cy="14" r="10" style="fill:var(--card)"/>`
+    : `<g style="opacity:${sunAmt.toFixed(2)}"><circle cx="22" cy="18" r="9" style="fill:var(--solar)"/>${[0, 45, 90, 135, 180, 225, 270, 315].map(a => { const r = a * Math.PI / 180; return `<line x1="${22 + Math.cos(r) * 12}" y1="${18 + Math.sin(r) * 12}" x2="${22 + Math.cos(r) * 16}" y2="${18 + Math.sin(r) * 16}" style="stroke:var(--solar);stroke-width:2.2;stroke-linecap:round"/>`; }).join('')}</g>`;
+  if (cloudy) g += `<g style="fill:color-mix(in srgb, var(--muted) ${code >= 3 ? 70 : 45}%, var(--card))"><circle cx="30" cy="27" r="9"/><circle cx="40" cy="28" r="7"/><circle cx="22" cy="30" r="6"/><rect x="22" y="28" width="20" height="8" rx="4"/></g>`;
+  if (rain) g += [26, 33, 40].map(x => `<line x1="${x}" y1="38" x2="${x - 3}" y2="44" style="stroke:var(--ac);stroke-width:2;stroke-linecap:round"/>`).join('');
+  if (snow) g += [26, 33, 40].map(x => `<circle cx="${x}" cy="41" r="1.8" style="fill:var(--ac)"/>`).join('');
+  return `<svg viewBox="0 0 54 46">${g}</svg>`;
+}
+function renderWeather(L) {
+  const w = L.weather, lux = L.now.light, own = L.now.outtemp;
+  const box = $('#wx');
+  box.hidden = !w && lux == null && own == null;
+  if (box.hidden) return;
+  const key = `${w ? w.code + '|' + w.is_day : ''}|${lux == null ? '' : Math.round(Math.log10(Math.max(lux, 1)) * 4)}`;
+  if (box.dataset.key !== key) { $('#wx-icon').innerHTML = wxIcon(w, lux); box.dataset.key = key; }
+  // Your own sensor wins if set; the forecast temperature is shown alongside for comparison.
+  setText('wx-temp', own != null ? `${own.toFixed(1)}°C` : w && w.temp != null ? `${Math.round(w.temp)}°C` : '–');
+  setText('wx-desc', [w ? WMO[w.code] || 'Weather' : null, w && w.cloud != null ? `${w.cloud}% cloud` : null,
+    own != null && w && w.temp != null ? `forecast ${Math.round(w.temp)}°C` : null, w && w.wind != null ? `wind ${Math.round(w.wind)} km/h` : null]
+    .filter(Boolean).join(' · '));
+  $('#wx-light').hidden = lux == null;
+  if (lux != null) {
+    setText('wx-lux', `${Math.round(lux).toLocaleString('en-GB')} lux · ${luxWord(lux)}`);
+    $('#wx-bar').style.width = `${(Math.min(1, Math.log10(Math.max(lux, 1)) / Math.log10(50000)) * 100).toFixed(1)}%`;
+  }
+}
+
 function applyLive(L) {
   LIVE = L;
   const st = $('#live-status'), c = L.configured, n = L.now;
@@ -1344,6 +1489,7 @@ function applyLive(L) {
     setText('gs-cost', L.cost_per_hour == null ? 'needs the grid clamp' : L.cost_per_hour < 0 ? "exporting: you're being paid" : 'importing from the grid');
   }
   renderLiveToday(L);
+  renderWeather(L);
 }
 function liveTick(L) {
   applyLive(L);
@@ -1590,6 +1736,13 @@ function showTab() {
 }
 addEventListener('hashchange', showTab);
 seg('#periods', d => { PERIOD = d.p; });
+$('#tlrange').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#tlrange').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  TL_RANGE = b.dataset.r;
+  const last = D(BILL.days[BILL.days.length - 1].date);
+  safe(() => renderTimeline(last), 'timeline');
+});
 seg('#ranges', d => { RANGE = d.r; });
 seg('#yoy-what', d => { YOY_WHAT = d.k; });
 seg('#yoy-weather', d => { YOY_W = d.w; });

@@ -5,7 +5,7 @@ import asyncio
 import json
 import urllib.parse
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 DAILY = "temperature_2m_mean,temperature_2m_min,temperature_2m_max"
 
@@ -44,5 +44,18 @@ async def sync(cfg: dict, db, start: date) -> str:
     p = await asyncio.to_thread(_get, "https://api.open-meteo.com/v1/forecast",
                                 {**base, "past_days": 14, "forecast_days": 1})
     n += db.upsert_weather(r for r in _rows(p) if r[0] <= today.isoformat())
+    # Hourly temperatures for the Today view's colour strip.
+    try:
+        h = await asyncio.to_thread(_get, "https://api.open-meteo.com/v1/forecast",
+                                    {"latitude": lat, "longitude": lon, "hourly": "temperature_2m",
+                                     "past_days": 2, "forecast_days": 1, "timezone": "UTC"})
+        hh = h.get("hourly") or {}
+        rows = []
+        for t, v in zip(hh.get("time", []), hh.get("temperature_2m", [])):
+            if v is not None:
+                rows.append((int(datetime.fromisoformat(t).replace(tzinfo=timezone.utc).timestamp()), v))
+        db.upsert_weather_hourly(rows)
+    except Exception:   # nice to have; the daily figures above are what matter
+        pass
     db.set_kv("weather_backfilled_from", min(full_start.isoformat(), done_from or "9999"))
     return f"ok: {n} days"

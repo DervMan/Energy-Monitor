@@ -29,6 +29,8 @@ DEFAULTS: dict = {
         "battery_power": None,            # + charging, - discharging
         "battery_invert": False,
         "battery_soc": None,              # battery charge, %
+        "light_sensor": None,             # outdoor light level (lux), e.g. a garden plant sensor near the panels
+        "outdoor_temp_sensor": None,      # outdoor temperature (°C) to show on the Live tab; the forecast is used if unset
     },                          # seed for the plug editor; once saved there, data/plugs.json wins
     "backfill_from": None,                # defaults to 15 months before today
     "gas": {

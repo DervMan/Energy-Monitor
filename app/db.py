@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
 -- ts = UTC epoch of the hour start; value is kWh (energy), mean W (power), mean % (percent).
 CREATE TABLE IF NOT EXISTS hourly(stat TEXT, ts INTEGER, value REAL, PRIMARY KEY(stat, ts));
 CREATE TABLE IF NOT EXISTS stat_meta(stat TEXT PRIMARY KEY, kind TEXT, unit TEXT);
+CREATE TABLE IF NOT EXISTS weather_hourly(ts INTEGER PRIMARY KEY, temp REAL);
 """
 
 
@@ -94,6 +95,13 @@ class DB:
             return []
         q = ",".join("?" * len(stats))
         return self._exec(f"SELECT stat, ts, value FROM hourly WHERE stat IN ({q})", tuple(stats))
+
+    def upsert_weather_hourly(self, rows):
+        """rows: (utc epoch of the hour, temp °C)"""
+        return self._many("INSERT OR REPLACE INTO weather_hourly VALUES (?,?)", rows)
+
+    def weather_hourly(self, since: int) -> dict:
+        return dict(self._exec("SELECT ts, temp FROM weather_hourly WHERE ts >= ?", (since,)))
 
     def stat_kinds(self) -> dict:
         return dict(self._exec("SELECT stat, kind FROM stat_meta"))

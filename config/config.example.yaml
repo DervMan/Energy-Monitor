@@ -53,6 +53,8 @@ live:
   battery_power: null       # + charging, - discharging
   battery_invert: false
   battery_soc: null         # battery charge, %
+  light_sensor: null        # outdoor light in lux, e.g. sensor.plant_sensor_db64_illuminance (shows "sunshine" on the Live tab)
+  outdoor_temp_sensor: null # outdoor temperature in °C for the Live tab; uses the weather forecast if unset
 
 ovo:
   enabled: true

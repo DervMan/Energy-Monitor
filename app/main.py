@@ -13,7 +13,7 @@ from pathlib import Path
 from aiohttp import web
 
 from . import analysis, bill, config
-from . import history
+from . import history, today
 from .live import Live
 from . import plugs as plug_store
 from .db import DB
@@ -225,6 +225,12 @@ async def device_history(request):
     except KeyError:
         return web.json_response({"message": "Unknown device"}, status=404)
     return web.json_response(data)
+
+
+@routes.get("/api/today")
+async def today_view(request):
+    t: Tracker = request.app["tracker"]
+    return web.json_response(await asyncio.to_thread(today.build, t.cfg, t.db, t.live))
 
 
 @routes.get("/api/live")

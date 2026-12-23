@@ -20,6 +20,9 @@ from collections import deque
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import urllib.parse
+import urllib.request
+
 import aiohttp
 
 from . import plugs as plug_store
@@ -58,6 +61,7 @@ class Live:
         self.last_msg = 0.0
         self.today = self._load_today()
         self.snapshot: dict | None = None
+        self.weather: dict | None = None
         self._task = None
         self._tick_task = None
         self._ids: tuple = ()
@@ -81,13 +85,15 @@ class Live:
             "solar": lv.get("solar_power"),
             "battery": lv.get("battery_power"), "battery_invert": bool(lv.get("battery_invert")),
             "soc": lv.get("battery_soc"),
+            "light": lv.get("light_sensor"),
+            "outtemp": lv.get("outdoor_temp_sensor"),
             "heat_pump": hp,
             "hp_outside": bool(lv.get("heat_pump_outside_grid_clamp")),
             "groups": [{"key": g["key"], "name": g["name"], "devices": g["devices"]} for g in state["groups"]],
         }
 
     def entity_ids(self, s: dict) -> tuple:
-        ids = {s[k] for k in ("grid", "solar", "battery", "soc", "heat_pump") if s[k]}
+        ids = {s[k] for k in ("grid", "solar", "battery", "soc", "heat_pump", "light", "outtemp") if s[k]}
         ids |= {d["id"] for g in s["groups"] for d in g["devices"]}
         return tuple(sorted(ids))
 
@@ -188,11 +194,14 @@ class Live:
         batt = self._w(s["battery"])
         if batt is not None and s["battery_invert"]:
             batt = -batt
-        soc = None
-        try:
-            soc = float(self.states.get(s["soc"])) if s["soc"] else None
-        except (TypeError, ValueError):
-            pass
+        def num(eid):
+            try:
+                return float(self.states.get(eid)) if eid else None
+            except (TypeError, ValueError):
+                return None
+        soc = num(s["soc"])
+        light = num(s["light"])
+        outtemp = num(s["outtemp"])
         hp = self._w(s["heat_pump"])
         raw = {d["name"]: self._w(d["id"]) for g in s["groups"] for d in g["devices"]}
         children: dict = {}
@@ -223,13 +232,26 @@ class Live:
             house = measured
             partial = True
         rest = max(0.0, house - measured) if not partial else None
-        return {"grid": grid, "solar": solar, "battery": batt, "soc": soc, "heat_pump": hp, "groups": groups,
+        return {"grid": grid, "solar": solar, "battery": batt, "soc": soc, "light": light, "outtemp": outtemp, "heat_pump": hp, "groups": groups,
                 "devices": devices, "house": round(house, 1), "rest": None if rest is None else round(rest, 1),
                 "partial": partial}
+
+    def _fetch_weather(self):
+        loc = self.cfg.get("location") or {}
+        if loc.get("latitude") is None:
+            return None
+        q = urllib.parse.urlencode({"latitude": loc["latitude"], "longitude": loc["longitude"], "timezone": self.cfg["timezone"],
+                                    "current": "temperature_2m,weather_code,cloud_cover,is_day,precipitation,wind_speed_10m"})
+        with urllib.request.urlopen("https://api.open-meteo.com/v1/forecast?" + q, timeout=20) as r:
+            c = json.loads(r.read()).get("current") or {}
+        return {"temp": c.get("temperature_2m"), "code": c.get("weather_code"), "cloud": c.get("cloud_cover"),
+                "is_day": c.get("is_day"), "rain": c.get("precipitation"), "wind": c.get("wind_speed_10m"),
+                "time": c.get("time")}
 
     async def _ticker(self):
         last = time.time()
         last_save = last
+        last_wx = 0.0
         while True:
             await asyncio.sleep(1)
             now = time.time()
@@ -247,6 +269,12 @@ class Live:
             if now - last_save > 60:
                 self._save_today()
                 last_save = now
+            if now - last_wx > 900:   # current weather every 15 minutes
+                last_wx = now
+                try:
+                    self.weather = await asyncio.to_thread(self._fetch_weather)
+                except Exception as e:
+                    log.info("current weather unavailable: %s", e)
 
     # ---------------------------------------------------------------- today's totals
     def _today_key(self) -> str:
@@ -259,16 +287,18 @@ class Live:
             t = {}
         if t.get("date") != self._today_key():
             t = {"date": self._today_key(), "since": datetime.now(ZoneInfo(self.cfg["timezone"])).strftime("%H:%M"),
-                 "kwh": {k: 0.0 for k in TOTAL_KEYS}, "groups": {}}
+                 "kwh": {k: 0.0 for k in TOTAL_KEYS}, "groups": {}, "hours": t.get("hours", {})}
+        t.setdefault("hours", {})
         return t
 
     def _save_today(self):
         self.db.set_kv("live_today", json.dumps(self.today))
 
     def _accumulate(self, v: dict, dt: float):
-        if self.today["date"] != self._today_key():   # midnight: start a new day
+        if self.today["date"] != self._today_key():   # midnight: start a new day, keep the hourly buckets
             self._save_today()
-            self.today = {"date": self._today_key(), "since": "00:00", "kwh": {k: 0.0 for k in TOTAL_KEYS}, "groups": {}}
+            self.today = {"date": self._today_key(), "since": "00:00", "kwh": {k: 0.0 for k in TOTAL_KEYS}, "groups": {},
+                          "hours": self.today.get("hours", {})}
         k = self.today["kwh"]
         h = dt / 3600 / 1000   # W·s -> kWh
         p = self.prices() or {}
@@ -296,6 +326,25 @@ class Live:
         devs = self.today.setdefault("devices", {})
         for name, w in v["devices"].items():
             devs[name] = devs.get(name, 0.0) + w * h
+        # Per-hour buckets (last two days) so Today can show hours Home Assistant hasn't filed yet.
+        hrs = self.today.setdefault("hours", {})
+        key = str(int(time.time()) // 3600 * 3600)
+        b = hrs.setdefault(key, {"seconds": 0.0, "house": 0.0, "heat_pump": 0.0, "rest": 0.0, "grid": 0.0,
+                                 "solar": 0.0, "battery": 0.0, "groups": {}, "devices": {}, "has_grid": grid is not None})
+        b["seconds"] += dt
+        b["house"] += v["house"] * h
+        b["heat_pump"] += (v["heat_pump"] or 0) * h
+        b["rest"] += (v["rest"] or 0) * h
+        b["grid"] += (grid or 0) * h
+        b["solar"] += (v["solar"] or 0) * h
+        b["battery"] += (v["battery"] or 0) * h
+        for g, w in v["groups"].items():
+            b["groups"][g] = b["groups"].get(g, 0.0) + w * h
+        for name, w in v["devices"].items():
+            b["devices"][name] = b["devices"].get(name, 0.0) + w * h
+        if len(hrs) > 50:
+            for old in sorted(hrs)[:-50]:
+                del hrs[old]
 
     # ---------------------------------------------------------------- output
     def _snapshot(self, v: dict) -> dict:
@@ -312,7 +361,8 @@ class Live:
             "connected": self.connected,
             "error": self.error,
             "stale_seconds": round(time.time() - self.last_msg) if self.last_msg else None,
-            "configured": {k: bool(s[k]) for k in ("grid", "solar", "battery", "soc", "heat_pump")},
+            "configured": {k: bool(s[k]) for k in ("grid", "solar", "battery", "soc", "heat_pump", "light", "outtemp")},
+            "weather": self.weather,
             "groups_meta": [{"key": g["key"], "name": g["name"]} for g in s["groups"]],
             "devices_meta": [{"name": d["name"], "group": g["key"], "inside": d.get("inside")}
                              for g in s["groups"] for d in g["devices"]],
