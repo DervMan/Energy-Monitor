@@ -346,6 +346,17 @@ function emptyPlot(id, text) {
 }
 const legendHTML = items => items.map(([label, colour, line, dash]) =>
   `<span class="${line ? 'line' : ''}" style="--sw:${colour};${dash ? '--dash:dashed' : ''}">${esc(label)}</span>`).join('');
+// Draw one part of the page; if it fails, say so in its own card and carry on with the rest.
+function safe(fn, where) {
+  try { fn(); } catch (err) {
+    console.error(where, err);
+    const el = document.getElementById(where);
+    if (el) {
+      try { Plotly.purge(el); } catch (e) { /* not a plot yet */ }
+      el.innerHTML = `<div class="empty err">This part couldn't be drawn: ${esc(err && err.message || err)}<br><span class="sub">${esc((err && err.stack || '').split('\n')[1] || '')}</span></div>`;
+    }
+  }
+}
 function toast(text) {
   const t = $('#toast'); t.textContent = text; t.hidden = false;
   clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; }, 5000);
@@ -454,10 +465,10 @@ function renderOverview() {
   if (A.days !== B.days) bits.push(`${cap(P.aName)} has ${A.days} days of data, ${P.bName} has ${B.days}.`);
   if (A.days < A.expected) bits.push(`${A.expected - A.days} days in this period have no meter data yet.`);
   $('#explain').textContent = bits.join(' ');
-  renderKpis(A, B, P);
-  renderWaterfall(A, B, P, dz, diff);
-  renderTimeline(last);
-  renderToday();
+  safe(() => renderKpis(A, B, P), 'kpis');
+  safe(() => renderWaterfall(A, B, P, dz, diff), 'waterfall');
+  safe(() => renderTimeline(last), 'timeline');
+  safe(renderToday, 'today');
 }
 
 function sparkSeries(key) {   // last 60 days of one or more categories, £ a day
@@ -808,7 +819,12 @@ function renderMonthly() {
   $('#monthly').innerHTML = head + '<tbody>' + rows.join('') + '</tbody>';
 }
 function renderHeating() {
-  renderHeatCards(); renderYoY(); renderCostChart(); renderHeatScatter(); renderElecScatter(); renderMonthly();
+  safe(renderHeatCards, 'heat-cards');
+  safe(renderYoY, 'yoy');
+  safe(renderCostChart, 'calChart');
+  safe(renderHeatScatter, 'scatter');
+  safe(renderElecScatter, 'elecScatter');
+  safe(renderMonthly, 'monthly');
 }
 
 // ---------------------------------------------------------------- bill and plugs
@@ -884,7 +900,7 @@ function renderData() {
     <p>The bill breakdown shares each day's electricity out in order: monitored plugs (nested plugs netted out of the plug they sit behind), heating electricity (the heat pump after the switch, the boiler's pump and fan before it), electric hot water once the gas is off, then the rest of the house. Each day is costed at that day's own rates.</p>
     <p>Projections use today's unit rates for both fuels so price changes don't distort the comparison.</p>`;
 }
-function renderBill() { renderHist(); renderDevices(); renderData(); }
+function renderBill() { safe(renderHist, 'hist'); safe(renderDevices, 'devices'); safe(renderData, 'sources'); }
 
 // ---------------------------------------------------------------- plug editor
 let SENSORS = [];
@@ -1003,7 +1019,7 @@ $('#plugs-form').addEventListener('submit', async e => {
 document.addEventListener('click', e => { if (e.target.closest('[data-open-plugs]')) openPlugs(); });
 
 // ---------------------------------------------------------------- tabs, loading
-const RENDER = {overview: renderOverview, heating: renderHeating, bill: renderBill};
+const RENDER = {overview: () => safe(renderOverview, 'explain'), heating: renderHeating, bill: renderBill};
 function renderTab(tab, force) {
   if (!DATA) return;
   if (force || !DRAWN[tab]) { RENDER[tab](); DRAWN[tab] = true; }
