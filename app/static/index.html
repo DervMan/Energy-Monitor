@@ -1239,7 +1239,9 @@ function drawRoll(L, hist) {
   const r = rollTraces(L, hist.slice(-LIVE_WIN));
   ROLL_META = r.meta;
   plot('roll', r.traces, {height: 300, hovermode: 'x unified', margin: {t: 8, b: 36},
-    xaxis: {type: 'date', tickformat: '%H:%M', showgrid: false}, yaxis: {ticksuffix: ' W', zeroline: true, zerolinecolor: css('--muted')}});
+    // one tick per whole minute(s), so each HH:MM label appears once
+    xaxis: {type: 'date', tickformat: '%H:%M', showgrid: false, dtick: (LIVE_WIN <= 300 ? 1 : LIVE_WIN <= 900 ? 3 : 10) * 60000},
+    yaxis: {ticksuffix: ' W', zeroline: true, zerolinecolor: css('--muted'), rangemode: 'tozero'}});
 }
 
 function renderLiveToday(L) {
