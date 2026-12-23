@@ -71,6 +71,15 @@ button.link.danger{color:var(--bad)}
 .legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--sw);margin-right:6px;vertical-align:-1px}
 .legend span.line::before{height:0;border-top:2px var(--dash,solid) var(--sw);background:none;width:16px;vertical-align:3px;border-radius:0}
 .plot{width:100%;min-height:280px}
+.calc-row{display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
+.calc-row input[type=range]{flex:1;min-width:180px;accent-color:var(--ac)}
+.calc-row .t{font-size:20px;font-weight:650;min-width:64px;font-variant-numeric:tabular-nums}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:12px}
+.calc .tile{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.calc .tile .v{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
+#maths>div+div{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+details.card>summary{font-weight:600;color:var(--ink);font-size:16px}
+details.card[open]>summary{margin-bottom:12px}
 .wc-lead{font-size:18px;line-height:1.5;margin:10px 0 4px;max-width:80ch;text-wrap:pretty}
 .wc-lead b{font-weight:650}
 .wc-bar{display:flex;height:40px;border-radius:8px;overflow:hidden;margin:14px 0 6px;gap:2px;background:var(--grid)}
@@ -226,6 +235,30 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
     <div class="sub" id="costTotals" style="margin-top:6px"></div>
   </div>
   <div class="card">
+    <h2>What a day costs to heat</h2>
+    <p class="sub" id="dayCostSub"></p>
+    <div class="legend"><span style="--sw:var(--gas)">Gas boiler</span><span style="--sw:var(--ac)">Heat pump</span></div>
+    <div class="plot" id="dayCost" style="min-height:240px"></div>
+    <div class="calc-row">
+      <label for="calcT" class="sub" style="font-size:15px">Try a day at</label>
+      <input type="range" id="calcT" min="-5" max="15" step="1" value="5" aria-describedby="calcNote">
+      <span class="t" id="calcTv">5°C</span>
+    </div>
+    <div class="calc">
+      <div class="tile"><div class="label">Gas boiler</div><div class="v" id="calcG">–</div></div>
+      <div class="tile"><div class="label" id="calcHl">Heat pump</div><div class="v" id="calcH">–</div></div>
+      <div class="tile"><div class="label">Difference</div><div class="v" id="calcD">–</div></div>
+      <div class="tile"><div class="label">A month like that</div><div class="v" id="calcM">–</div></div>
+    </div>
+    <p class="sub" id="calcNote"></p>
+  </div>
+  <div class="card">
+    <h2>Monthly detail</h2>
+    <div class="tablewrap"><table id="monthly"></table></div>
+  </div>
+  <details class="card" id="maths">
+    <summary>The maths behind it: heat and electricity against degree days</summary>
+  <div>
     <div class="row between">
       <h2>Heat needed against outside temperature</h2>
       <div class="seg" role="group" aria-label="Detail" id="heatGran">
@@ -236,7 +269,7 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
     <div class="legend"><span style="--sw:var(--gas)">Gas era: heat delivered, kWh a day</span><span style="--sw:var(--ac)">Air-to-air: electricity, kWh a day</span></div>
     <div class="plot" id="scatter"></div>
   </div>
-  <div class="card">
+  <div>
     <div class="row between">
       <h2>Electricity against the gas-era baseline</h2>
       <div class="seg" role="group" aria-label="Detail" id="elecGran">
@@ -247,10 +280,7 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
     <div class="legend"><span style="--sw:var(--exp)">Before the switch: whole-house kWh a day (the baseline)</span><span style="--sw:var(--ac)">After the switch: whole-house kWh a day</span></div>
     <div class="plot" id="elecScatter"></div>
   </div>
-  <div class="card">
-    <h2>Monthly detail</h2>
-    <div class="tablewrap"><table id="monthly"></table></div>
-  </div>
+  </details>
 </section>
 
 <!-- ======================= Bill and plugs ======================= -->
@@ -575,7 +605,8 @@ function renderWhere(A, B, P, dz, diff) {
   }
   rows += `<span class="sep"></span><span></span><span><b>Total change</b></span><span class="v ${diff > 0 ? 'bad' : 'good'}">${sgbp(diff)}</span>`;
   $('#wc-rows').innerHTML = rows;
-  const newPlugs = GROUPS.flatMap(g => g.devices).filter(d => d.first && d.first > S(P.b[0]));
+  // Only plugs that started part-way through the two periods skew this comparison.
+  const newPlugs = GROUPS.flatMap(g => g.devices).filter(d => d.first && d.first > S(P.b[0]) && d.first <= S(P.a[1]));
   $('#drivers-sub').textContent = 'Each part\'s change in usage is priced at the earlier period\'s rates, and price changes have their own line, so the lines add up exactly to the change in the bill.' +
     (newPlugs.length ? ` Some plugs only have readings from part-way through (${newPlugs.map(d => `${d.name} from ${fmtDs(d.first)}`).join(', ')}). Before that their use counted as Rest of the house, so part of the shift between those lines is the new plug, not a real change.` : '');
 }
@@ -870,13 +901,85 @@ function renderMonthly() {
   });
   $('#monthly').innerHTML = head + '<tbody>' + rows.join('') + '</tbody>';
 }
+// ---- what a day costs to heat: bands from real days, plus a calculator from the fitted models
+const BANDS = [[-99, 0, 'Below 0°C'], [0, 3, '0–3°C'], [3, 6, '3–6°C'], [6, 9, '6–9°C'], [9, 12, '9–12°C'], [12, 15.5, '12–15°C']];
+function renderDayCost() {
+  const d = DATA, rows = d.daily_costs || [];
+  const last = rows.length ? rows[rows.length - 1].d : null;
+  const from = last ? S(addDays(D(last), -365)) : '';
+  const measured = d.ac_estimate_basis === 'measured';
+  $('#dayCostSub').textContent = `Average heating cost per day in each temperature band over the last 12 months, at today's prices. ` +
+    `Gas is from your real gas-era days${d.since_switch ? ' (and estimated for heat pump days)' : ''}; the heat pump is ${measured ? 'from its measured efficiency' : `expected at SCOP ${d.settings.expected_scop} until it has a few weeks of real data`}.`;
+  const sums = BANDS.map(() => ({g: 0, h: 0, n: 0}));
+  for (const r of rows) {
+    if (r.d < from || r.t == null) continue;
+    const i = BANDS.findIndex(([lo, hi]) => r.t >= lo && r.t < hi);
+    if (i < 0) continue;
+    const g = r.ga ?? r.ge, h = r.aa ?? r.ae;
+    if (g == null || h == null) continue;
+    sums[i].g += g; sums[i].h += h; sums[i].n++;
+  }
+  const keep = BANDS.map((b, i) => [b, sums[i]]).filter(([, s]) => s.n);
+  if (!keep.length) { emptyPlot('dayCost', 'Needs gas and weather history.'); }
+  else {
+    const x = keep.map(([b]) => b[2]);
+    const n = keep.map(([, s]) => s.n);
+    plot('dayCost', [
+      {x, y: keep.map(([, s]) => s.g / s.n), type: 'bar', name: 'Gas boiler', marker: {color: css('--gas')}, customdata: n,
+        hovertemplate: 'Gas boiler: £%{y:.2f} a day<br>%{customdata} days in this band<extra></extra>'},
+      {x, y: keep.map(([, s]) => s.h / s.n), type: 'bar', name: 'Heat pump', marker: {color: css('--ac')},
+        hovertemplate: `Heat pump${measured ? '' : ' (expected)'}: £%{y:.2f} a day<extra></extra>`},
+    ], {height: 250, barmode: 'group', bargap: .35, hovermode: 'x unified', yaxis: {tickprefix: '£', rangemode: 'tozero'}});
+  }
+  const sl = $('#calcT');
+  if (!sl.dataset.init) {
+    const recent = (BILL.days || []).filter(x => x.temp != null).slice(-1)[0];
+    if (recent) sl.value = Math.max(-5, Math.min(15, Math.round(recent.temp)));
+    sl.dataset.init = '1';
+    sl.addEventListener('input', updateCalc);
+  }
+  updateCalc();
+}
+function updateCalc() {
+  const d = DATA, t = +$('#calcT').value, base = d.settings.hdd_base_c, hdd = Math.max(0, base - t);
+  const pr = d.projection?.prices || {}, eff = d.settings.boiler_efficiency, scop = d.settings.expected_scop;
+  const gasFit = d.models?.gas, acFit = d.models?.ac;
+  $('#calcTv').textContent = `${t}°C`;
+  if (!gasFit || pr.gas == null || pr.electricity == null) {
+    ['#calcG', '#calcH', '#calcD', '#calcM'].forEach(id => $(id).textContent = '–');
+    $('#calcNote').textContent = 'Needs a few weeks of gas and weather history first.';
+    return;
+  }
+  const measured = d.ac_estimate_basis === 'measured' && acFit;
+  const g = gasFit.b * hdd * pr.gas;
+  const h = (measured ? (hdd > 0 ? Math.max(0, acFit.a) + acFit.b * hdd : 0) : gasFit.b * eff * hdd / scop) * pr.electricity;
+  const diff = h - g;
+  $('#calcG').textContent = gbp(g);
+  $('#calcH').textContent = gbp(h);
+  $('#calcHl').textContent = measured ? 'Heat pump' : 'Heat pump (expected)';
+  const de = $('#calcD');
+  de.textContent = Math.abs(diff) < 0.005 ? '£0.00' : sgbp(diff);
+  de.className = 'v ' + (diff < -0.004 ? 'good' : diff > 0.004 ? 'bad' : '');
+  $('#calcM').textContent = Math.abs(diff) < 0.005 ? 'no difference' : `${diff < 0 ? 'saves' : 'costs'} ${gbp0(Math.abs(diff) * 30)}`;
+  $('#calcNote').textContent = hdd === 0
+    ? `At ${t}°C or warmer the house doesn't need heating, so neither system costs anything.`
+    : `Heating only, at today's ${num(pr.gas * 100, 2)}p gas and ${num(pr.electricity * 100, 2)}p electricity. ` +
+      (measured ? 'The heat pump figure uses its measured efficiency.' : `The heat pump figure assumes SCOP ${scop} until there's real data from it.`);
+}
+function renderMaths() {
+  if (!$('#maths').open) return;
+  safe(renderHeatScatter, 'scatter');
+  safe(renderElecScatter, 'elecScatter');
+}
+$('#maths').addEventListener('toggle', () => { if (DATA) requestAnimationFrame(renderMaths); });
+
 function renderHeating() {
   safe(renderHeatCards, 'heat-cards');
   safe(renderYoY, 'yoy');
+  safe(renderDayCost, 'dayCost');
   safe(renderCostChart, 'calChart');
-  safe(renderHeatScatter, 'scatter');
-  safe(renderElecScatter, 'elecScatter');
   safe(renderMonthly, 'monthly');
+  renderMaths();
 }
 
 // ---------------------------------------------------------------- bill and plugs
