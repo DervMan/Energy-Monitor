@@ -152,7 +152,7 @@ def build(cfg: dict, db, today: date | None = None) -> dict:
         gu, gs = tariffs.get("gas", r["d"])
         xu, _ = tariffs.get("export", r["d"])
         eu, gu, xu = eu or 0.0, gu or 0.0, xu or 0.0
-        r["eu"] = eu
+        r["eu"], r["gu"], r["es"], r["gs"] = eu, gu, es or 0.0, gs or 0.0
         # Expected whole-house electricity for this day's weather, from the gas-era fit.
         r["elec_baseline"] = (max(0.0, elec_fit["a"] + elec_fit["b"] * r["hdd"])
                               if elec_fit and r["hdd"] is not None else None)
@@ -196,6 +196,7 @@ def build(cfg: dict, db, today: date | None = None) -> dict:
                 # Everything gas used to do: heating + hot water/cooking + standing charge,
                 # vs air-to-air + electric hot water.
                 hw_kwh = r["hot_water"] if r["hot_water"] is not None else hw_elec_expected
+                r["hw_elec_kwh"] = hw_kwh
                 r["hw_elec_cost"] = hw_kwh * eu
                 r["gas_all_in_equiv"] = (None if r["gas_equiv_cost"] is None
                                          else r["gas_equiv_cost"] + non_heat_gas * gu + gs)
@@ -458,6 +459,7 @@ def build(cfg: dict, db, today: date | None = None) -> dict:
         "daily_costs": series,
         "ac_estimate_basis": "measured" if (ac_fit and ac_fit["b"] > 0) else "expected_scop",
         "warnings": warnings,
+        "_days": days,   # per-day rows for the bill breakdown; removed before the response is sent
     }
 
 

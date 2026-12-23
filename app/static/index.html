@@ -1,486 +1,1057 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Heating Cost Tracker</title>
+<title>Energy Monitor</title>
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d9382b'/><stop offset='1' stop-color='%23f5a623'/></linearGradient></defs><path fill='url(%23g)' d='M32 2c3 11 18 18 18 35a18 18 0 0 1-36 0c0-8 4-14 8-18 0 7 3 10 6 11-3-10 2-20 4-28z'/><path fill='%23ffd56b' d='M32 30c2 5 7 8 7 14a7 7 0 0 1-14 0c0-6 5-9 7-14z'/></svg>">
 <style>
-:root{--bg:#f6f7f5;--card:#fff;--ink:#1d2321;--muted:#66706b;--line:#e3e6e3;--gas:#d9822b;--ac:#2a7fbf;--exp:#9aa7b0;--good:#1f8a4c;--bad:#c0392b;--grid:#7058c8}
-@media (prefers-color-scheme:dark){:root{--bg:#111514;--card:#1a201e;--ink:#e8ece9;--muted:#9aa5a0;--line:#2b3330;--gas:#f0a050;--ac:#5aa9e6;--exp:#6c7a84;--good:#4cc27e;--bad:#ef6b5b;--grid:#a79bf2}}
+/* One centred column of cards under three tabs. Colours are tokens so both themes work. */
+:root{
+  --bg:#f6f7f5;--card:#fff;--ink:#1d2321;--muted:#66706b;--line:#e3e6e3;--grid:#eef0ee;
+  --good:#1f8a4c;--bad:#c0392b;--note-bg:#fbf0e4;--note-line:#efcfa8;
+  --gas:#d9822b;--ac:#2a7fbf;--exp:#9aa7b0;--elec:#7058c8;
+  --c-heating_gas:#d9822b;--c-heating_elec:#2a7fbf;--c-hot_water_gas:#c9a27e;--c-hot_water_elec:#7fb3d9;
+  --c-home_lab:#7058c8;--c-rest:#8a99a6;--c-standing:#cfd3d0;--c-price:#6b726e;
+  --g1:#2f9c95;--g2:#d4589a;--g3:#7da23a;--g4:#b5762f;--g5:#5b6bd8;--g6:#c0504d;
+  --cold:#2f6fbf;--mild:#eceeed;--warm:#d2452f;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#111514;--card:#1a201e;--ink:#e8ece9;--muted:#9aa5a0;--line:#2b3330;--grid:#232a27;
+  --good:#4cc27e;--bad:#ef6b5b;--note-bg:#2e241a;--note-line:#5e4529;
+  --gas:#f0a050;--ac:#5aa9e6;--exp:#6c7a84;--elec:#a79bf2;
+  --c-heating_gas:#f0a050;--c-heating_elec:#5aa9e6;--c-hot_water_gas:#b8916c;--c-hot_water_elec:#8ec3e8;
+  --c-home_lab:#a79bf2;--c-rest:#7f8f9c;--c-standing:#4a514e;--c-price:#9aa5a0;
+  --g1:#46b8b0;--g2:#ec7ab4;--g3:#9cc25a;--g4:#d29550;--g5:#8592f0;--g6:#e2726e;
+  --cold:#5a9be6;--mild:#2b3330;--warm:#ef6b5b;
+  color-scheme:dark;
+}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
-h1{font-size:22px;margin:0}
-h2{font-size:16px;margin:0 0 4px}
-.sub{color:var(--muted);font-size:13px}
-button,select,input[type=file]{font:inherit}
-button{background:var(--ink);color:var(--bg);border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
-button.secondary{background:transparent;color:var(--ink);border:1px solid var(--line)}
-button:disabled{opacity:.5;cursor:wait}
-.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-bottom:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
-.grid .card{margin:0}
-.big{font-size:28px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
-.label{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px}
-.good{color:var(--good)}.bad{color:var(--bad)}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{background:transparent;color:var(--muted);border-radius:0;padding:6px 12px}
-.seg button.on{background:var(--ink);color:var(--bg)}
-select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
-.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.4;padding:6px 9px;border-radius:6px;white-space:pre;display:none;z-index:10;box-shadow:0 2px 8px rgba(0,0,0,.2)}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:6px 0}
-.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-svg text{fill:var(--muted);font-size:11px}
-.chart{width:100%;overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
-th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th:first-child,td:first-child{text-align:left}
-th{color:var(--muted);font-weight:500}
-.tablewrap{overflow-x:auto}
-.pill{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;color:#fff}
-.warn{background:color-mix(in srgb,var(--gas) 14%,var(--card));border-color:color-mix(in srgb,var(--gas) 40%,var(--line))}
-.warn li{margin:2px 0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+main{max-width:1180px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right)) 60px max(16px,env(safe-area-inset-left));display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:24px;margin:0;letter-spacing:-.01em}
+h2{font-size:17px;margin:0;text-wrap:balance}
+.sub{color:var(--muted);font-size:13.5px}
+p.sub{margin:4px 0 0;max-width:90ch}
+button,select,input{font:inherit}
+button,.btn{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block;font-size:14.5px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.55;cursor:progress}
+button:focus-visible,.btn:focus-visible,a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button.link{border:0;background:none;padding:4px 2px;color:var(--ac)}
+button.link.danger{color:var(--bad)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-details summary{cursor:pointer;color:var(--muted)}
+.between{justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0}
+.grid4{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.big{font-size:30px;font-weight:650;letter-spacing:-.01em;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.kpi .spark{height:38px;margin-top:6px}
+.good{color:var(--good)}.bad{color:var(--bad)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg button{border:0;border-radius:0;padding:6px 12px;font-size:13.5px;background:transparent;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs a{padding:10px 16px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;font-weight:550}
+.tabs a[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.tab{display:grid;gap:14px}
+.notes{background:var(--note-bg);border:1px solid var(--note-line);border-radius:12px;padding:10px 18px;font-size:14px}
+.notes ul{margin:6px 0 0;padding-left:18px}
+.notes summary{cursor:pointer}
+.notes.err{border-color:var(--bad)}
+.verdict .headline{font-size:28px;font-weight:650;line-height:1.2;margin:6px 0;text-wrap:balance}
+.verdict p{margin:0;max-width:85ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 2px;color:var(--muted);font-size:13px}
+.legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--sw);margin-right:6px;vertical-align:-1px}
+.legend span.line::before{height:0;border-top:2px var(--dash,solid) var(--sw);background:none;width:16px;vertical-align:3px;border-radius:0}
+.plot{width:100%;min-height:280px}
+.plot.tall{min-height:360px}
+.hero{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:8px 0 2px}
+.hero .num{font-size:48px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums lining-nums}
+table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:550;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.tablewrap{overflow-x:auto}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:var(--sw)}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;color:#fff}
+.empty{padding:28px 0;text-align:center;color:var(--muted)}
+details>summary{cursor:pointer;color:var(--muted)}
 .ok{color:var(--good)}.err{color:var(--bad)}
+footer{color:var(--muted);font-size:13px}
+/* plug editor */
+dialog{border:1px solid var(--line);border-radius:16px;padding:0;background:var(--card);color:var(--ink);width:min(1000px,calc(100vw - 32px));max-height:calc(100vh - 48px)}
+dialog::backdrop{background:rgba(10,12,11,.5)}
+.dlg-head,.dlg-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 22px;flex-wrap:wrap}
+.dlg-head{border-bottom:1px solid var(--line)}
+.dlg-foot{border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--card)}
+.dlg-body{padding:16px 22px;display:grid;gap:14px;overflow:auto}
+.pg{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0;display:grid;gap:12px;min-width:0}
+.pg.hp{border-color:var(--ac)}
+.pg-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pg-head input{font-weight:600;font-size:16px;flex:1;min-width:160px}
+.pg h3{margin:0;font-size:16px}
+.dev{display:grid;grid-template-columns:minmax(130px,1.2fr) minmax(200px,2fr) 90px 100px minmax(120px,1fr) auto;gap:10px;align-items:end;padding-top:12px;border-top:1px dashed var(--line)}
+.dev:first-child{border-top:0;padding-top:0}
+@media (max-width:820px){.dev{grid-template-columns:1fr 1fr}.dev .wide{grid-column:1/-1}}
+.dev label,.hp-date{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+.hp-date{max-width:240px}
+.dev.no-inside .d-in-wrap{visibility:hidden}
+.dev input,.dev select,.pg input{font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0;width:100%}
+.d-unit{grid-column:1/-1;font-size:12px;color:var(--muted);margin-top:-4px;overflow-wrap:anywhere}
+.d-unit:empty{display:none}
+.d-unit.bad{color:var(--bad)}
+.msg{font-size:14px}.msg.bad{color:var(--bad)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:14px;z-index:20}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <main>
 <header>
   <div>
-    <h1>Heating Cost Tracker</h1>
-    <div class="sub" id="subtitle">Gas boiler vs air-to-air</div>
+    <h1>Energy Monitor</h1>
+    <div class="sub" id="subtitle">Electricity, gas and heating</div>
   </div>
   <div class="row">
-    <a href="api/daily.csv"><button class="secondary">Export CSV</button></a>
-    <button id="syncBtn">Sync now</button>
+    <button type="button" data-open-plugs>Edit plugs</button>
+    <a class="btn" href="api/daily.csv">Export CSV</a>
+    <button type="button" class="primary" id="syncBtn">Sync now</button>
   </div>
 </header>
 
-<div id="warnings"></div>
+<div class="notes err" id="errors" hidden><ul></ul></div>
+<div class="notes" id="warnings" hidden><ul></ul></div>
 
-<div class="grid" id="cards"></div>
+<nav class="tabs" role="tablist" aria-label="Sections">
+  <a href="#overview" role="tab" id="t-overview" aria-controls="overview">Overview</a>
+  <a href="#heating" role="tab" id="t-heating" aria-controls="heating">Heating</a>
+  <a href="#bill" role="tab" id="t-bill" aria-controls="bill">Bill and plugs</a>
+</nav>
 
-<div class="card">
-  <div class="row" style="justify-content:space-between">
-    <h2 id="costTitle">Heating cost, at today's prices</h2>
-    <div class="row">
-      <div class="seg" id="granularity">
-        <button data-g="day">Daily</button><button data-g="week">Weekly</button><button data-g="month" class="on">Monthly</button>
+<!-- ======================= Overview ======================= -->
+<section class="tab" id="overview" role="tabpanel" aria-labelledby="t-overview">
+  <div class="card verdict">
+    <div class="row between">
+      <div class="label" id="period-label">Comparing</div>
+      <div class="seg" role="group" aria-label="Comparison period" id="periods">
+        <button type="button" data-p="month" aria-pressed="true">Last month</button>
+        <button type="button" data-p="mtd" aria-pressed="false">This month so far</button>
+        <button type="button" data-p="30" aria-pressed="false">Last 30 days</button>
       </div>
-      <select id="range"></select>
     </div>
+    <div class="headline" id="headline">Loading…</div>
+    <p id="explain"></p>
   </div>
-  <div class="sub" id="costSub"></div>
-  <div class="legend" id="costLegend"></div>
-  <div class="chart" id="calChart"></div>
-  <div class="sub" id="costTotals" style="margin-top:6px"></div>
-</div>
+  <div class="grid4" id="kpis"></div>
+  <div class="card">
+    <h2>What changed, in £</h2>
+    <p class="sub" id="drivers-sub">Each step is the change in one part of the bill. Usage changes are priced at the earlier period's rates and rate changes have their own step, so the steps add up exactly.</p>
+    <div class="plot" id="waterfall"></div>
+  </div>
+  <div class="card">
+    <h2>Heating follows the weather. The home lab doesn't.</h2>
+    <p class="sub">Daily energy over the last 12 months. The strip underneath shows how cold each day was: blue for cold, red for warm.</p>
+    <div class="legend" id="tl-legend"></div>
+    <div class="plot tall" id="timeline"></div>
+  </div>
+  <div class="card" id="today-card" hidden>
+    <h2 id="today-title">Plugs today so far</h2>
+    <p class="sub" id="today-sub"></p>
+    <div class="tablewrap"><table id="today"></table></div>
+  </div>
+</section>
 
-<div class="card">
-  <div class="row" style="justify-content:space-between">
-    <h2>Heat needed vs outside temperature</h2>
-    <div class="seg" id="heatGran">
-      <button data-g="day" class="on">Daily</button><button data-g="week">Weekly</button><button data-g="month">Monthly</button>
+<!-- ======================= Heating ======================= -->
+<section class="tab" id="heating" role="tabpanel" aria-labelledby="t-heating" hidden>
+  <div class="grid4" id="heat-cards"></div>
+  <div class="card">
+    <div class="row between">
+      <h2>This year against last year</h2>
+      <div class="row">
+        <div class="seg" role="group" aria-label="What to compare" id="yoy-what">
+          <button type="button" data-k="heat" aria-pressed="true">Heating</button>
+          <button type="button" data-k="bill" aria-pressed="false">Whole bill</button>
+        </div>
+        <div class="seg" role="group" aria-label="Weather" id="yoy-weather">
+          <button type="button" data-w="actual" aria-pressed="false">As billed</button>
+          <button type="button" data-w="adj" aria-pressed="true">Same weather</button>
+        </div>
+      </div>
     </div>
+    <div class="hero"><span class="num" id="yoy-hero">–</span><span class="sub" id="yoy-hero-sub"></span></div>
+    <p class="sub" id="yoy-sub"></p>
+    <div class="legend" id="yoy-legend"></div>
+    <div class="plot tall" id="yoy"></div>
   </div>
-  <div class="sub" id="heatSub"></div>
-  <div class="legend">
-    <span><span class="sw" style="background:var(--gas)"></span>Gas era: heat delivered, kWh/day</span>
-    <span><span class="sw" style="background:var(--ac)"></span>Air-to-air: electricity, kWh/day</span>
-  </div>
-  <div class="chart" id="scatter"></div>
-</div>
-
-<div class="card">
-  <div class="row" style="justify-content:space-between">
-    <h2>Electricity vs the gas-era baseline</h2>
-    <div class="seg" id="elecGran">
-      <button data-g="day" class="on">Daily</button><button data-g="week">Weekly</button><button data-g="month">Monthly</button>
+  <div class="card">
+    <div class="row between">
+      <h2 id="costTitle">Heating cost by month, at today's prices</h2>
+      <div class="row">
+        <div class="seg" role="group" aria-label="Detail" id="granularity">
+          <button type="button" data-g="day" aria-pressed="false">Daily</button>
+          <button type="button" data-g="week" aria-pressed="false">Weekly</button>
+          <button type="button" data-g="month" aria-pressed="true">Monthly</button>
+        </div>
+        <select id="range" aria-label="Range"></select>
+      </div>
     </div>
+    <p class="sub" id="costSub"></p>
+    <div class="legend" id="costLegend"></div>
+    <div class="plot" id="calChart"></div>
+    <div class="sub" id="costTotals" style="margin-top:6px"></div>
   </div>
-  <div class="sub" id="elecSub"></div>
-  <div class="legend">
-    <span><span class="sw" style="background:var(--exp)"></span>Before the switch: whole-house kWh/day (the baseline)</span>
-    <span><span class="sw" style="background:var(--ac)"></span>After the switch: whole-house kWh/day</span>
+  <div class="card">
+    <div class="row between">
+      <h2>Heat needed against outside temperature</h2>
+      <div class="seg" role="group" aria-label="Detail" id="heatGran">
+        <button type="button" data-g="day" aria-pressed="true">Daily</button><button type="button" data-g="week" aria-pressed="false">Weekly</button><button type="button" data-g="month" aria-pressed="false">Monthly</button>
+      </div>
+    </div>
+    <p class="sub" id="heatSub"></p>
+    <div class="legend"><span style="--sw:var(--gas)">Gas era: heat delivered, kWh a day</span><span style="--sw:var(--ac)">Air-to-air: electricity, kWh a day</span></div>
+    <div class="plot" id="scatter"></div>
   </div>
-  <div class="chart" id="elecScatter"></div>
-</div>
+  <div class="card">
+    <div class="row between">
+      <h2>Electricity against the gas-era baseline</h2>
+      <div class="seg" role="group" aria-label="Detail" id="elecGran">
+        <button type="button" data-g="day" aria-pressed="true">Daily</button><button type="button" data-g="week" aria-pressed="false">Weekly</button><button type="button" data-g="month" aria-pressed="false">Monthly</button>
+      </div>
+    </div>
+    <p class="sub" id="elecSub"></p>
+    <div class="legend"><span style="--sw:var(--exp)">Before the switch: whole-house kWh a day (the baseline)</span><span style="--sw:var(--ac)">After the switch: whole-house kWh a day</span></div>
+    <div class="plot" id="elecScatter"></div>
+  </div>
+  <div class="card">
+    <h2>Monthly detail</h2>
+    <div class="tablewrap"><table id="monthly"></table></div>
+  </div>
+</section>
 
-<div class="card">
-  <h2>Monthly detail</h2>
-  <div class="tablewrap"><table id="monthly"></table></div>
-</div>
+<!-- ======================= Bill and plugs ======================= -->
+<section class="tab" id="bill" role="tabpanel" aria-labelledby="t-bill" hidden>
+  <div class="card">
+    <div class="row between">
+      <h2 id="hist-title">Cost by month</h2>
+      <div class="seg" role="group" aria-label="Chart range" id="ranges">
+        <button type="button" data-r="daily" aria-pressed="false">Daily</button>
+        <button type="button" data-r="monthly" aria-pressed="true">Monthly</button>
+      </div>
+    </div>
+    <p class="sub">At the prices you paid at the time. Hover a bar for the breakdown and that month's average temperature.</p>
+    <div class="legend" id="hist-legend"></div>
+    <div class="plot tall" id="hist"></div>
+  </div>
+  <div class="card">
+    <div class="row between"><h2>Monitored plugs</h2><button type="button" class="link" data-open-plugs>Edit plugs</button></div>
+    <p class="sub" id="dev-sub"></p>
+    <div class="tablewrap"><table id="devices"></table></div>
+  </div>
+  <div class="notes" id="plug-notes" hidden><details><summary id="plug-notes-sum">Plug notes</summary><ul></ul></details></div>
+  <div class="card">
+    <h2>Data</h2>
+    <div class="tablewrap"><table id="sources"></table></div>
+    <form id="importForm" class="row" style="margin-top:12px">
+      <input type="file" name="file" accept=".csv,text/csv" required aria-label="CSV file">
+      <select name="metric" aria-label="What the file holds">
+        <option value="">Fuel from file</option>
+        <option value="electricity">Electricity</option>
+        <option value="gas">Gas</option>
+        <option value="ac">Air-to-air (AC)</option>
+        <option value="hot_water">Hot water (electric)</option>
+      </select>
+      <button type="submit">Import CSV</button>
+      <span id="importMsg" class="sub"></span>
+    </form>
+    <details style="margin-top:12px"><summary>Sync log</summary><div class="tablewrap"><table id="log"></table></div></details>
+    <details style="margin-top:8px"><summary>How this is calculated</summary><div class="sub" id="method" style="margin-top:8px"></div></details>
+  </div>
+</section>
 
-<div class="card">
-  <h2>Data</h2>
-  <div class="tablewrap"><table id="sources"></table></div>
-  <form id="importForm" class="row" style="margin-top:12px">
-    <input type="file" name="file" accept=".csv,text/csv" required>
-    <select name="metric">
-      <option value="">Fuel from file</option>
-      <option value="electricity">Electricity</option>
-      <option value="gas">Gas</option>
-      <option value="ac">Air-to-air (AC)</option>
-      <option value="hot_water">Hot water (electric)</option>
-    </select>
-    <button type="submit" class="secondary">Import CSV</button>
-    <span id="importMsg" class="sub"></span>
-  </form>
-  <details style="margin-top:12px"><summary>Sync log</summary><div class="tablewrap"><table id="log"></table></div></details>
-  <details style="margin-top:8px"><summary>How this is calculated</summary><div class="sub" id="method" style="margin-top:8px"></div></details>
-</div>
+<footer id="footer"></footer>
 </main>
-<div class="tip" id="tip"></div>
 
+<dialog id="plugs-dlg" aria-labelledby="plugs-title">
+  <form method="dialog" id="plugs-form">
+    <div class="dlg-head">
+      <div><h2 id="plugs-title">Monitored plugs</h2>
+        <div class="sub">Pick each plug's power sensor from Home Assistant and put it in a group. Each group gets its own line in the bill. The heat pump has its own section, because it counts as heating.</div></div>
+      <button type="button" id="add-group">+ Add group</button>
+    </div>
+    <div class="dlg-body" id="plugs-body"><p class="sub">Loading…</p></div>
+    <div class="dlg-foot">
+      <span class="msg" id="plugs-msg"></span>
+      <div class="row">
+        <button type="button" id="plugs-cancel">Cancel</button>
+        <button type="submit" class="primary" id="plugs-save">Save plugs</button>
+      </div>
+    </div>
+  </form>
+  <datalist id="ha-sensors"></datalist>
+</dialog>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="static/plotly.min.js"></script>
 <script>
+// ---------------------------------------------------------------- helpers
 const $ = s => document.querySelector(s);
-const gbp = v => v == null ? '–' : (v < 0 ? '−' : '') + '£' + Math.abs(v).toLocaleString('en-GB', {maximumFractionDigits: 0});
-const gbp2 = v => v == null ? '–' : '£' + v.toFixed(2);
-const num = (v, d = 0) => v == null ? '–' : v.toLocaleString('en-GB', {maximumFractionDigits: d, minimumFractionDigits: d});
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const gbp = (v, dp = 2) => v == null ? '–' : (v < 0 ? '−' : '') + '£' + Math.abs(v).toLocaleString('en-GB', {minimumFractionDigits: dp, maximumFractionDigits: dp});
+const gbp0 = v => gbp(v, 0);
+const sgbp = v => (v >= 0 ? '+' : '−') + '£' + Math.abs(v).toFixed(2);
+const num = (v, d = 0) => v == null ? '–' : v.toLocaleString('en-GB', {maximumFractionDigits: d, minimumFractionDigits: d});
+const kwh = v => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1)) + ' kWh';
+const pctOf = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const D = s => new Date(s + 'T00:00:00Z');
+const S = d => d.toISOString().slice(0, 10);
+const addDays = (d, n) => new Date(d.getTime() + n * 864e5);
+const mStart = d => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+const mEnd = d => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const fmtDay = d => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+const fmtDs = ds => fmtDay(D(ds));
 
-function card(label, value, sub, cls = '') {
-  return `<div class="card"><div class="label">${label}</div><div class="big ${cls}">${value}</div><div class="sub">${sub || ''}</div></div>`;
+// Plotly with the page's own colours. Charts are re-drawn when the theme flips.
+function merge(a, b) {
+  const o = {...a};
+  for (const [k, v] of Object.entries(b || {})) o[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' ? merge(a[k], v) : v;
+  return o;
+}
+function axis(extra) {
+  return merge({gridcolor: css('--grid'), linecolor: css('--line'), zeroline: false, tickfont: {size: 12}, fixedrange: true, automargin: true}, extra);
+}
+function plot(id, traces, layout = {}) {
+  const base = {
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', showlegend: false,
+    font: {family: css('--font'), color: css('--muted'), size: 12},
+    margin: {l: 52, r: 14, t: 8, b: 40}, bargap: .28, hovermode: 'closest',
+    hoverlabel: {bgcolor: css('--card'), bordercolor: css('--line'), font: {color: css('--ink'), family: css('--font'), size: 12.5}, align: 'left'},
+    xaxis: axis(), yaxis: axis(),
+  };
+  Plotly.react(id, traces, merge(base, layout), {displayModeBar: false, responsive: true});
+}
+function emptyPlot(id, text) {
+  const el = typeof id === 'string' ? document.getElementById(id) : id;
+  Plotly.purge(el);
+  el.innerHTML = `<div class="empty">${esc(text)}</div>`;
+}
+const legendHTML = items => items.map(([label, colour, line, dash]) =>
+  `<span class="${line ? 'line' : ''}" style="--sw:${colour};${dash ? '--dash:dashed' : ''}">${esc(label)}</span>`).join('');
+function toast(text) {
+  const t = $('#toast'); t.textContent = text; t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; }, 5000);
+}
+function seg(id, set) {
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    set(b.dataset); renderTab(TAB, true);
+  });
 }
 
-function renderCards(d) {
-  const p = d.projection || {}, s = d.since_switch, m = d.models || {}, set = d.settings;
+// ---------------------------------------------------------------- state
+let DATA = null, BILL = null, CATS = [], GROUPS = [], COLOR = {};
+let TAB = 'overview', PERIOD = 'month', RANGE = 'monthly';
+const DRAWN = {};
+const FIXED = new Set(['heating_gas', 'heating_elec', 'hot_water_gas', 'hot_water_elec', 'home_lab', 'rest', 'standing']);
+function setupCategories() {
+  GROUPS = BILL.groups;
+  CATS = [['heating_gas', 'Heating (gas)'], ['heating_elec', 'Heating (electric)'], ['hot_water_gas', 'Hot water and cooking (gas)'],
+    ['hot_water_elec', 'Hot water (electric)'], ...GROUPS.map(g => [g.key, g.name]), ['rest', 'Rest of the house'], ['standing', 'Standing charges']];
+  let i = 0;
+  COLOR = {};
+  for (const [k] of CATS) COLOR[k] = FIXED.has(k) ? css(`--c-${k}`) : css(`--g${(i++ % 6) + 1}`);
+}
+const activeCats = () => CATS.filter(([k]) => BILL.days.some(d => (d.cost[k] || 0) > 0.001));
+const hasGroup = k => GROUPS.some(g => g.key === k);
+const LABEL = k => (CATS.find(c => c[0] === k) || [k, k])[1];
+
+// ---------------------------------------------------------------- periods and comparison
+function periods(kind, last) {
+  if (kind === 'month') {
+    const aEnd = S(last) === S(mEnd(last)) ? last : addDays(mStart(last), -1);
+    const aStart = mStart(aEnd), bEnd = addDays(aStart, -1), bStart = mStart(bEnd);
+    return {a: [aStart, aEnd], b: [bStart, bEnd], aName: LONG[aStart.getUTCMonth()], bName: LONG[bStart.getUTCMonth()]};
+  }
+  if (kind === 'mtd') {
+    const aStart = mStart(last), bStart = mStart(addDays(aStart, -1));
+    const bEnd = new Date(Math.min(addDays(bStart, last.getUTCDate() - 1), mEnd(bStart)));
+    return {a: [aStart, last], b: [bStart, bEnd], aName: `1–${fmtDay(last)}`, bName: `1–${fmtDay(bEnd)}`};
+  }
+  return {a: [addDays(last, -29), last], b: [addDays(last, -59), addDays(last, -30)], aName: 'the last 30 days', bName: 'the 30 days before'};
+}
+function agg(from, to) {
+  const f = S(from), t = S(to);
+  const r = {days: 0, kwh: {}, cost: {}, temps: [], devices: {}, devDays: {}, elec: 0, gas: 0, expected: Math.round((to - from) / 864e5) + 1};
+  CATS.forEach(([k]) => { r.kwh[k] = 0; r.cost[k] = 0; });
+  for (const d of BILL.days) {
+    if (d.date < f || d.date > t) continue;
+    r.days++; r.elec += d.elec_kwh; r.gas += d.gas_kwh || 0;
+    for (const k in d.kwh) r.kwh[k] = (r.kwh[k] || 0) + d.kwh[k];
+    for (const k in d.cost) r.cost[k] = (r.cost[k] || 0) + d.cost[k];
+    if (d.temp != null) r.temps.push(d.temp);
+    for (const [n, v] of Object.entries(d.devices)) {
+      r.devices[n] = (r.devices[n] || 0) + (v || 0);
+      if (v != null) r.devDays[n] = (r.devDays[n] || 0) + 1;
+    }
+  }
+  r.total = Object.values(r.cost).reduce((a, b) => a + b, 0);
+  r.temp = r.temps.length ? r.temps.reduce((a, b) => a + b, 0) / r.temps.length : null;
+  return r;
+}
+function decompose(A, B) {
+  const rows = {}; let price = 0;
+  for (const [k] of CATS) {
+    if (k === 'standing') continue;
+    const pA = A.kwh[k] ? A.cost[k] / A.kwh[k] : 0;
+    const pB = B.kwh[k] ? B.cost[k] / B.kwh[k] : pA;
+    rows[k] = (A.kwh[k] - B.kwh[k]) * pB;
+    price += A.kwh[k] * (pA - pB);
+  }
+  rows.standing = A.cost.standing - B.cost.standing;
+  rows.price = price;
+  return rows;
+}
+
+// ---------------------------------------------------------------- overview
+function renderOverview() {
+  const days = BILL.days;
+  if (!days.length) {
+    $('#headline').textContent = 'No meter data yet';
+    $('#explain').textContent = 'Press Sync now. The first sync backfills about 15 months, which takes a minute or two.';
+    return;
+  }
+  const last = D(days[days.length - 1].date);
+  const P = periods(PERIOD, last), A = agg(...P.a), B = agg(...P.b), dz = decompose(A, B);
+  const diff = A.total - B.total, pct = B.total ? diff / B.total * 100 : 0;
+  $('#period-label').textContent = `${P.aName} (${fmtDay(P.a[0])}–${fmtDay(P.a[1])}) compared with ${P.bName}`;
+  const h = $('#headline');
+  h.textContent = Math.abs(diff) < 1 ? `About the same as ${P.bName}: ${gbp(A.total)}`
+    : `${diff > 0 ? 'Up' : 'Down'} ${gbp(Math.abs(diff))} (${diff > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)}%) on ${P.bName}`;
+  h.className = 'headline ' + (diff >= 1 ? 'bad' : diff <= -1 ? 'good' : '');
+  const heatD = dz.heating_gas + dz.heating_elec;
+  const bits = [`${cap(P.aName)} cost ${gbp(A.total)} against ${gbp(B.total)}.`];
+  if (Math.abs(diff) >= 1 && Math.abs(heatD) >= 0.5) bits.push(`Heating accounts for ${sgbp(heatD)} of that.`);
+  if (A.temp != null && B.temp != null) {
+    const dt = A.temp - B.temp;
+    const word = Math.abs(dt) < 0.5 ? 'about the same as' : dt < 0 ? `${Math.abs(dt).toFixed(1)}°C colder than` : `${dt.toFixed(1)}°C milder than`;
+    bits.push(`Outside it averaged ${A.temp.toFixed(1)}°C, ${word} ${P.bName}.`);
+  }
+  if (hasGroup('home_lab')) {
+    const w = x => x.days ? x.kwh.home_lab / x.days / 24 * 1000 : 0;
+    bits.push(`The home lab cost ${gbp(A.cost.home_lab)} (${Math.round(w(A))} W on average, ${Math.round(w(B))} W before), a change of ${sgbp(dz.home_lab || 0)}.`);
+  }
+  if (Math.abs(dz.price) >= 0.5) bits.push(`Rate changes added ${sgbp(dz.price)}.`);
+  if (A.days !== B.days) bits.push(`${cap(P.aName)} has ${A.days} days of data, ${P.bName} has ${B.days}.`);
+  if (A.days < A.expected) bits.push(`${A.expected - A.days} days in this period have no meter data yet.`);
+  $('#explain').textContent = bits.join(' ');
+  renderKpis(A, B, P);
+  renderWaterfall(A, B, P, dz, diff);
+  renderTimeline(last);
+  renderToday();
+}
+
+function sparkSeries(key) {   // last 60 days of one or more categories, £ a day
+  const ks = Array.isArray(key) ? key : [key];
+  const ds = BILL.days.slice(-60);
+  return {x: ds.map(d => d.date), y: ds.map(d => ks.reduce((a, k) => a + (k === 'total' ? Object.values(d.cost).reduce((p, q) => p + q, 0) : (d.cost[k] || 0)), 0))};
+}
+function renderKpis(A, B, P) {
+  const priceNow = (DATA.projection?.prices?.electricity) || 0;
+  const elecCost = CATS.filter(([k]) => !k.endsWith('_gas') && k !== 'standing').reduce((a, [k]) => a + (A.cost[k] || 0), 0);
+  const delta = (a, b) => Math.abs(a - b) < 0.5 ? 'about the same as' : `${sgbp(a - b)} on`;
+  const cards = [];
+  const card = (label, big, text, spark, colour) => cards.push({label, big, text, spark, colour});
+  card('Total bill', gbp0(A.total), `${delta(A.total, B.total)} ${P.bName}. ${gbp(A.total / Math.max(A.days, 1))} a day; electricity ${kwh(A.elec)}${A.gas ? `, gas ${kwh(A.gas)}` : ''}.`, 'total', css('--ink'));
+  const heatA = A.cost.heating_gas + A.cost.heating_elec, heatB = B.cost.heating_gas + B.cost.heating_elec;
+  card('Heating', gbp0(heatA), `${pctOf(heatA, A.total)} of the bill, ${delta(heatA, heatB)} ${P.bName}. Gas ${kwh(A.kwh.heating_gas)}, electric ${kwh(A.kwh.heating_elec)}.`, ['heating_gas', 'heating_elec'], COLOR.heating_gas);
+  const sorted = [...GROUPS].sort((a, b) => A.cost[b.key] - A.cost[a.key]);
+  const main = GROUPS.find(g => g.key === 'home_lab') || sorted[0];
+  if (main) {
+    const w = A.days ? A.kwh[main.key] / A.days / 24 * 1000 : 0;
+    card(main.name, gbp0(A.cost[main.key]), `${Math.round(w)} W on average: ${pctOf(A.cost[main.key], A.total)} of the bill, ${pctOf(A.cost[main.key], elecCost)} of electricity. About ${gbp0(w / 1000 * 8766 * priceNow)} a year at today's rate.`, main.key, COLOR[main.key]);
+  }
+  const others = sorted.filter(g => g !== main);
+  const restLine = `Rest of the house: ${gbp(A.cost.rest)} (${kwh(A.kwh.rest / Math.max(A.days, 1))} a day).`;
+  if (others.length) {
+    const sum = others.reduce((a, g) => a + A.cost[g.key], 0);
+    card(others.length === 1 ? others[0].name : 'Other plugs', gbp0(sum), others.map(g => `${g.name} ${gbp(A.cost[g.key])}`).join(', ') + `. ${restLine}`, others.map(g => g.key), COLOR[others[0].key]);
+  } else {
+    card('Rest of the house', gbp0(A.cost.rest), `${kwh(A.kwh.rest / Math.max(A.days, 1))} a day of everything that isn't heating or on a monitored plug.`, 'rest', COLOR.rest);
+  }
+  $('#kpis').innerHTML = cards.map((c, i) => `<div class="card kpi"><div class="label">${esc(c.label)}</div><div class="big">${c.big}</div><div class="sub">${esc(c.text)}</div><div class="spark" id="spark${i}" aria-hidden="true"></div></div>`).join('');
+  cards.forEach((c, i) => {
+    const s = sparkSeries(c.spark);
+    plot(`spark${i}`, [{x: s.x, y: s.y, type: 'scatter', mode: 'lines', line: {color: c.colour, width: 1.6, shape: 'spline', smoothing: .6},
+      fill: 'tozeroy', fillcolor: c.colour + '22', hovertemplate: '%{x|%-d %b}: £%{y:.2f}<extra></extra>'}],
+    {margin: {l: 0, r: 0, t: 2, b: 0}, height: 38, xaxis: {visible: false}, yaxis: {visible: false, rangemode: 'tozero'}, hovermode: 'x'});
+  });
+}
+
+function renderWaterfall(A, B, P, dz, diff) {
+  const steps = CATS.filter(([k]) => k !== 'standing' && (Math.abs(dz[k] || 0) >= 0.005 || A.kwh[k] || B.kwh[k]))
+    .map(([k, l]) => ({label: l, v: dz[k], sub: `${A.kwh[k] - B.kwh[k] >= 0 ? '+' : '−'}${kwh(Math.abs(A.kwh[k] - B.kwh[k]))}`}));
+  steps.push({label: 'Standing charges', v: dz.standing, sub: `${A.days} against ${B.days} days`});
+  if (Math.abs(dz.price) >= 0.005) steps.push({label: 'Rate changes', v: dz.price, sub: 'same usage, new prices'});
+  const newPlugs = GROUPS.flatMap(g => g.devices).filter(d => d.first && d.first > S(P.b[0]));
+  $('#drivers-sub').textContent = 'Each step is the change in one part of the bill. Usage changes are priced at the earlier period\'s rates and rate changes have their own step, so the steps add up exactly.' +
+    (newPlugs.length ? ` ${newPlugs.map(d => d.name).join(', ')} only ${newPlugs.length > 1 ? 'have' : 'has'} readings from ${newPlugs.map(d => fmtDs(d.first)).join(', ')}. Before that, ${newPlugs.length > 1 ? 'their' : 'its'} use sat in Rest of the house, so part of the shift between those steps is the new plug, not a real change.` : '');
+  const x = [cap(P.bName), ...steps.map(s => s.label), cap(P.aName)];
+  const measure = ['absolute', ...steps.map(() => 'relative'), 'total'];
+  const y = [B.total, ...steps.map(s => s.v), A.total];
+  const text = [gbp0(B.total), ...steps.map(s => sgbp(s.v)), gbp0(A.total)];
+  const hov = [`${cap(P.bName)}: ${gbp(B.total)}`, ...steps.map(s => `${s.label}: ${sgbp(s.v)}<br>${s.sub}`), `${cap(P.aName)}: ${gbp(A.total)}`];
+  plot('waterfall', [{type: 'waterfall', x, y, measure, text, textposition: 'outside', cliponaxis: false, hovertext: hov, hoverinfo: 'text',
+    connector: {line: {color: css('--line'), width: 1}},
+    increasing: {marker: {color: css('--bad')}}, decreasing: {marker: {color: css('--good')}}, totals: {marker: {color: css('--exp')}},
+    textfont: {color: css('--ink'), size: 12}}],
+  {height: 320, margin: {t: 24, b: 70}, yaxis: {tickprefix: '£', rangemode: 'tozero'}, xaxis: {tickangle: -25}});
+}
+
+function renderTimeline(last) {
+  const from = S(addDays(last, -364));
+  const ds = BILL.days.filter(d => d.date >= from);
+  if (!ds.length) { emptyPlot('timeline', 'No data yet.'); return; }
+  const sw = DATA.switch_date;
+  const x = ds.map(d => d.date);
+  const lab = hasGroup('home_lab');
+  const traces = [
+    {x, y: ds.map(d => d.kwh.heating_gas), name: 'Heating (gas)', type: 'scatter', mode: 'lines', stackgroup: 'h', line: {width: 0, shape: 'spline', smoothing: .4}, fillcolor: COLOR.heating_gas + 'cc', hovertemplate: 'Heating (gas): %{y:.1f} kWh<extra></extra>'},
+    {x, y: ds.map(d => d.kwh.heating_elec), name: 'Heating (electric)', type: 'scatter', mode: 'lines', stackgroup: 'h', line: {width: 0, shape: 'spline', smoothing: .4}, fillcolor: COLOR.heating_elec + 'cc', hovertemplate: 'Heating (electric): %{y:.1f} kWh<extra></extra>'},
+  ];
+  if (lab) traces.push({x, y: ds.map(d => d.kwh.home_lab || null), name: 'Home lab', type: 'scatter', mode: 'lines', line: {color: COLOR.home_lab, width: 2.2, dash: 'dot'}, connectgaps: false, hovertemplate: 'Home lab: %{y:.1f} kWh<extra></extra>'});
+  traces.push({x, y: ds.map(d => d.kwh.rest), name: 'Rest of the house', type: 'scatter', mode: 'lines', line: {color: COLOR.rest, width: 1.4}, hovertemplate: 'Rest of the house: %{y:.1f} kWh<extra></extra>'});
+  const temps = ds.map(d => d.temp);
+  traces.push({x, y: [0], z: [temps], type: 'heatmap', yaxis: 'y2', zmin: -2, zmax: 22, showscale: false, xgap: 0,
+    colorscale: [[0, css('--cold')], [.5, css('--mild')], [1, css('--warm')]],
+    hovertemplate: '%{x|%a %-d %b}: %{z:.1f}°C<extra></extra>'});
+  $('#tl-legend').innerHTML = legendHTML([['Heating (gas), kWh a day', COLOR.heating_gas], ['Heating (electric), kWh a day', COLOR.heating_elec],
+    ...(lab ? [['Home lab, kWh a day', COLOR.home_lab, true, true]] : []), ['Rest of the house', COLOR.rest, true]]);
+  const shapes = [], ann = [];
+  if (sw && sw >= from && sw <= S(last)) {
+    shapes.push({type: 'line', x0: sw, x1: sw, yref: 'paper', y0: 0.12, y1: 1, line: {color: css('--muted'), width: 1.5, dash: 'dash'}});
+    ann.push({x: sw, yref: 'paper', y: 1, text: 'Heat pump on', showarrow: false, xanchor: 'left', yanchor: 'top', xshift: 4, font: {size: 12, color: css('--muted')}});
+  }
+  plot('timeline', traces, {height: 380, hovermode: 'x unified', margin: {b: 30},
+    yaxis: {domain: [0.16, 1], title: {text: 'kWh a day', font: {size: 12}}, rangemode: 'tozero'},
+    yaxis2: {domain: [0, 0.09], visible: false, fixedrange: true},
+    xaxis: {type: 'date', tickformat: '%b', dtick: 'M1', anchor: 'y2', showgrid: false},
+    shapes, annotations: ann});
+}
+
+function renderToday() {
+  const T = BILL.today, rows = (T && T.devices) || [];
+  $('#today-card').hidden = !rows.length;
+  if (!rows.length) return;
+  const name = Object.fromEntries(GROUPS.map(g => [g.key, g.name]));
+  $('#today-title').textContent = `Plugs today so far (${new Date(T.date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'short'})})`;
+  $('#today-sub').textContent = `Counted up to ${T.as_of || 'the last finished hour'}. Home Assistant files each hour once it ends, so the current hour appears later. Cost uses today's ${(T.price * 100).toFixed(1)}p/kWh. The bill and the comparisons above wait for the meter's next-day data.`;
+  let tk = 0, tc = 0;
+  const body = rows.map(r => {
+    tk += r.kwh; tc += r.cost;
+    const where = r.excludes.length ? ` · ${esc(name[r.group])}, excluding ${r.excludes.map(esc).join(', ')}` : r.inside ? ` · ${esc(name[r.group])}, plugged into ${esc(r.inside)}` : ` · ${esc(name[r.group])}`;
+    return `<tr><td><span class="dot" style="--sw:${COLOR[r.group]}"></span>${esc(r.name)} <span class="sub">${where}</span></td><td>${r.hours}</td><td>${r.avg_w == null ? '–' : Math.round(r.avg_w) + ' W'}</td><td>${kwh(r.kwh)}</td><td>${gbp(r.cost)}</td></tr>`;
+  }).join('');
+  $('#today').innerHTML = `<thead><tr><th>Device</th><th>Hours recorded</th><th>Average draw</th><th>Used</th><th>Cost</th></tr></thead><tbody>${body}<tr><td><b>Total</b></td><td></td><td></td><td><b>${kwh(tk)}</b></td><td><b>${gbp(tc)}</b></td></tr></tbody>`;
+}
+
+// ---------------------------------------------------------------- heating
+function hcard(label, value, sub, cls = '') {
+  return `<div class="card"><div class="label">${label}</div><div class="big ${cls}">${value}</div><div class="sub">${sub || ''}</div></div>`;
+}
+function renderHeatCards() {
+  const d = DATA, p = d.projection || {}, s = d.since_switch, m = d.models || {}, set = d.settings;
   const pe = p.prices ? num(p.prices.electricity * 100, 2) + 'p/kWh' : '', pg = p.prices ? num(p.prices.gas * 100, 2) + 'p/kWh' : '';
   const acYear = p.ac_measured ?? p.ac_expected, acMeasured = p.ac_measured != null;
   const out = [];
   if (!set.keep_gas_supply) {
-    // Gas disconnected: compare everything gas used to do with its all-electric replacement.
-    out.push(card('Gas, typical year', gbp(p.gas_all_in),
-      p.gas != null ? `Heating ${gbp(p.gas)} + hot water/cooking ${gbp(p.hot_water_gas)} + standing charge ${gbp(p.gas_standing_saved)}` : 'Needs gas + weather history'));
-    out.push(card(`All-electric, typical year${acMeasured ? '' : ' (expected)'}`, gbp(p.elec_all_in),
-      p.elec_all_in != null ? `Air-to-air ${gbp(acYear)}${acMeasured ? '' : ` at SCOP ${set.expected_scop}`} + electric hot water ${gbp(p.hot_water_elec)}${p.hot_water_elec_measured ? '' : ' (estimated)'}, at ${pe}` : ''));
+    out.push(hcard('Gas, typical year', gbp0(p.gas_all_in),
+      p.gas != null ? `Heating ${gbp0(p.gas)} + hot water and cooking ${gbp0(p.hot_water_gas)} + standing charge ${gbp0(p.gas_standing_saved)}` : 'Needs gas and weather history'));
+    out.push(hcard(`All-electric, typical year${acMeasured ? '' : ' (expected)'}`, gbp0(p.elec_all_in),
+      p.elec_all_in != null ? `Air-to-air ${gbp0(acYear)}${acMeasured ? '' : ` at SCOP ${set.expected_scop}`} + electric hot water ${gbp0(p.hot_water_elec)}${p.hot_water_elec_measured ? '' : ' (estimated)'}, at ${pe}` : ''));
     if (p.gas_all_in != null && p.elec_all_in != null) {
       const diff = p.elec_all_in - p.gas_all_in;
-      out.push(card(diff > 0 ? 'Extra cost per year' : 'Saving per year', gbp(Math.abs(diff)),
+      out.push(hcard(diff > 0 ? 'Extra cost per year' : 'Saving per year', gbp0(Math.abs(diff)),
         `Like-for-like: same weather, today's prices${acMeasured ? '' : ', before real data'}`, diff > 0 ? 'bad' : 'good'));
     }
     if (s) {
       const delta = s.gas_all_in_equiv != null ? s.all_in_cost - s.gas_all_in_equiv : null;
-      out.push(card(`Since switching (${s.days} days)`, gbp(s.all_in_cost),
-        s.gas_all_in_equiv != null ? `Gas would have cost ${gbp(s.gas_all_in_equiv)} in the same weather (${delta > 0 ? '+' : '−'}${gbp(Math.abs(delta))})${s.estimated ? '. AC use estimated.' : ''}` : ''));
+      out.push(hcard(`Since switching (${s.days} days)`, gbp0(s.all_in_cost),
+        s.gas_all_in_equiv != null ? `Gas would have cost ${gbp0(s.gas_all_in_equiv)} in the same weather (${delta > 0 ? '+' : '−'}${gbp0(Math.abs(delta))})${s.estimated ? '. AC use estimated.' : ''}` : ''));
     }
   } else {
-    out.push(card('Gas heating, typical year', gbp(p.gas), p.gas != null ? `${num(d.reference_year?.hdd)} degree days at ${pg}` : 'Needs gas + weather history'));
-    out.push(card(`Air-to-air heating, typical year${acMeasured ? '' : ' (expected)'}`, gbp(acYear),
+    out.push(hcard('Gas heating, typical year', gbp0(p.gas), p.gas != null ? `${num(d.reference_year?.hdd)} degree days at ${pg}` : 'Needs gas and weather history'));
+    out.push(hcard(`Air-to-air heating, typical year${acMeasured ? '' : ' (expected)'}`, gbp0(acYear),
       acMeasured ? `Measured so far, at ${pe}` : `If the units average SCOP ${set.expected_scop}, at ${pe}`));
     if (p.gas != null && acYear != null) {
       const diff = acYear - p.gas;
-      out.push(card(diff > 0 ? 'Extra cost per year' : 'Saving per year', gbp(Math.abs(diff)), 'Heating only; gas kept for hot water', diff > 0 ? 'bad' : 'good'));
+      out.push(hcard(diff > 0 ? 'Extra cost per year' : 'Saving per year', gbp0(Math.abs(diff)), 'Heating only; gas kept for hot water', diff > 0 ? 'bad' : 'good'));
     }
     if (s) {
       const delta = s.gas_equiv_cost != null ? s.ac_heating_cost - s.gas_equiv_cost : null;
-      out.push(card(`Since switching (${s.days} days)`, gbp(s.ac_heating_cost),
-        s.gas_equiv_cost != null ? `Gas would have cost ${gbp(s.gas_equiv_cost)} in the same weather (${delta > 0 ? '+' : '−'}${gbp(Math.abs(delta))})` : ''));
+      out.push(hcard(`Since switching (${s.days} days)`, gbp0(s.ac_heating_cost),
+        s.gas_equiv_cost != null ? `Gas would have cost ${gbp0(s.gas_equiv_cost)} in the same weather (${delta > 0 ? '+' : '−'}${gbp0(Math.abs(delta))})` : ''));
     }
   }
+  out.push(hcard('Effective efficiency', p.effective_cop != null ? num(p.effective_cop, 1) + '×' : '–',
+    p.effective_cop != null ? 'kWh of heat per kWh of electricity' : 'Shown once there are 14+ air-to-air days'));
   const eb = d.electricity_baseline;
-  out.push(card('Electricity baseline', eb ? num(eb.avg_kwh_per_day, 1) + ' kWh/day' : '–',
-    eb ? `Whole-house use before the switch: ${num(eb.annual_kwh)} kWh a year, ${gbp(eb.annual_cost)} at ${pe}${eb.weather_adjusted ? ', typical weather' : ''}` : 'Shown once there are electricity readings from before the switch'));
+  out.push(hcard('Electricity baseline', eb ? num(eb.avg_kwh_per_day, 1) + ' kWh/day' : '–',
+    eb ? `Whole-house use before the switch: ${num(eb.annual_kwh)} kWh a year, ${gbp0(eb.annual_cost)} at ${pe}${eb.weather_adjusted ? ', typical weather' : ''}` : 'Shown once there are electricity readings from before the switch'));
   if (s && s.elec_days) {
     const x = s.elec_extra_kwh, c = s.elec_extra_cost;
-    out.push(card(`Electricity vs baseline (${s.elec_days} days)`, `${x > 0 ? '+' : '−'}${num(Math.abs(x))} kWh`,
-      `${c > 0 ? '+' : '−'}${gbp(Math.abs(c))} against what the gas-era model expected in the same weather` +
-      (set.keep_gas_supply ? '' : '. Includes electric hot water.'), c > 0 ? 'bad' : 'good'));
+    out.push(hcard(`Electricity vs baseline (${s.elec_days} days)`, `${x > 0 ? '+' : '−'}${num(Math.abs(x))} kWh`,
+      `${c > 0 ? '+' : '−'}${gbp0(Math.abs(c))} against what the gas-era model expected in the same weather` + (set.keep_gas_supply ? '' : '. Includes electric hot water.'), c > 0 ? 'bad' : 'good'));
   }
-  out.push(card('Effective efficiency', p.effective_cop != null ? num(p.effective_cop, 1) + '×' : '–',
-    p.effective_cop != null ? 'kWh of heat per kWh of electricity' : 'Shown once there are 14+ air-to-air days'));
-  out.push(card('Hot water and cooking',
-    m.non_heating_gas_kwh_per_day != null ? num(m.non_heating_gas_kwh_per_day, 1) + ' kWh/day gas' : '–',
-    set.keep_gas_supply ? 'Stays on gas' : (p.hot_water_elec_kwh_per_day != null ?
-      `Now ${num(p.hot_water_elec_kwh_per_day, 1)} kWh/day electric (shower + undersink heaters)${p.hot_water_elec_measured ? '' : ', estimated'}` : '')));
-  $('#cards').innerHTML = out.join('');
+  out.push(hcard('Hot water and cooking', m.non_heating_gas_kwh_per_day != null ? num(m.non_heating_gas_kwh_per_day, 1) + ' kWh/day gas' : '–',
+    set.keep_gas_supply ? 'Stays on gas' : (p.hot_water_elec_kwh_per_day != null ? `After the switch ${num(p.hot_water_elec_kwh_per_day, 1)} kWh/day electric (shower and undersink heaters)${p.hot_water_elec_measured ? '' : ', estimated'}` : '')));
+  $('#heat-cards').innerHTML = out.join('');
 }
 
-function barChart(el, cats, series, lines = []) {
-  const W = Math.max(600, cats.length * 70), H = 260, L = 48, B = 28, T = 10;
-  const max = Math.max(1, ...[...series, ...lines].flatMap(s => s.values.filter(v => v != null)));
-  const step = niceStep(max / 4), top = Math.ceil(max / step) * step;
-  const y = v => T + (H - T - B) * (1 - v / top);
-  const gw = (W - L - 10) / cats.length, bw = Math.min(18, (gw - 10) / series.length);
-  let g = '';
-  for (let v = 0; v <= top + 1e-9; v += step)
-    g += `<line x1="${L}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--line')}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">£${v}</text>`;
-  cats.forEach((c, i) => {
-    const x0 = L + i * gw + (gw - bw * series.length) / 2;
-    series.forEach((s, j) => {
-      const v = s.values[i];
-      if (v == null) return;
-      g += `<rect x="${x0 + j * bw}" y="${y(v)}" width="${bw - 2}" height="${y(0) - y(v)}" rx="2" fill="${s.color}" style="cursor:pointer" data-tip="${esc(cats[i] + '\n' + s.name + ': £' + v.toFixed(2))}"/>`;
-    });
-    g += `<text x="${L + i * gw + gw / 2}" y="${H - 8}" text-anchor="middle">${c}</text>`;
-  });
-  // Lines sit on the same £ axis, one point per category. Partial months get a hollow dot and no connecting line.
-  lines.forEach(ln => {
-    const cx = i => L + i * gw + gw / 2;
-    let seg = [];
-    const flush = () => { if (seg.length > 1) g += `<polyline points="${seg.join(' ')}" fill="none" stroke="${ln.color}" stroke-width="2.2"${ln.dash ? ` stroke-dasharray="${ln.dash}"` : ''}/>`; seg = []; };
-    cats.forEach((c, i) => {
-      const v = ln.values[i];
-      if (v == null || (ln.partial && ln.partial[i])) { flush(); return; }
-      seg.push(`${cx(i)},${y(v)}`);
-    });
-    flush();
-    cats.forEach((c, i) => {
-      const v = ln.values[i];
-      if (v == null) return;
-      const part = ln.partial && ln.partial[i];
-      g += `<circle cx="${cx(i)}" cy="${y(v)}" r="${part ? 4 : 3.5}" fill="${part ? css('--card') : ln.color}" stroke="${ln.color}" stroke-width="2" style="cursor:pointer" data-tip="${esc(cats[i] + '\n' + ln.name + ': £' + v.toFixed(2) + (ln.kwh && ln.kwh[i] != null ? '\n' + Math.round(ln.kwh[i]) + ' kWh' : '') + (ln.note && ln.note[i] ? '\n' + ln.note[i] : ''))}"/>`;
-    });
-  });
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${Math.min(W, 560)}px">${g}</svg>`;
-}
-
-function niceStep(x) {
-  const p = Math.pow(10, Math.floor(Math.log10(x || 1))), f = x / p;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
-}
-
-function scatter(el, sets) {
-  const W = 700, H = 312, L = 44, B = 48, T = 10, R = 12, base = DATA.settings.hdd_base_c;
-  const pts = sets.flatMap(s => s.points);
-  if (!pts.length) { el.innerHTML = '<div class="sub" style="padding:30px 0">No data with temperatures yet.</div>'; return; }
-  const xmax = Math.max(1, ...pts.map(p => p[0])), ymax = Math.max(1, ...pts.map(p => p[1]));
-  const xs = niceStep(xmax / 5), ys = niceStep(ymax / 4);
-  const xt = Math.ceil(xmax / xs) * xs, yt = Math.ceil(ymax / ys) * ys;
-  const X = v => L + (W - L - R) * v / xt, Y = v => T + (H - T - B) * (1 - v / yt);
-  let g = '';
-  for (let v = 0; v <= yt + 1e-9; v += ys) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--line')}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
-  for (let v = 0; v <= xt + 1e-9; v += xs) g += `<text x="${X(v)}" y="${H - 32}" text-anchor="middle">${v}</text><text x="${X(v)}" y="${H - 19}" text-anchor="${v === 0 ? 'start' : v + xs > xt + 1e-9 ? 'end' : 'middle'}" style="font-size:10px;opacity:.75">${+(base - v).toFixed(1)}°C</text>`;
-  g += `<text x="${(W + L) / 2}" y="${H - 2}" text-anchor="middle">${sets.xLabel || 'Heating degree days (colder →)'} · outside temperature below</text>`;
-  sets.forEach(s => {
-    s.points.forEach(p => g += `<circle cx="${X(p[0])}" cy="${Y(Math.max(0, p[1]))}" r="${s.r || 2.6}" fill="${s.color}" fill-opacity="${s.op || .55}" stroke="transparent" stroke-width="8" style="cursor:pointer"${p[3] ? ` data-tip="${esc(p[3])}"` : ''}/>`);
-    if (s.fit) {
-      const a = s.fit.a, b = s.fit.b, x2 = Math.max(...s.points.map(p => p[0]));
-      g += `<line x1="${X(0)}" y1="${Y(Math.max(0, a))}" x2="${X(x2)}" y2="${Y(Math.max(0, a + b * x2))}" stroke="${s.color}" stroke-width="2.5"/>`;
+// Year on year: each month of the last 12 against the same days a year earlier.
+let YOY_WHAT = 'heat', YOY_W = 'adj';
+function yoyData() {
+  const byDate = new Map(BILL.days.map(d => [d.date, d]));
+  const last = D(BILL.days[BILL.days.length - 1].date);
+  const months = [];
+  for (let i = 11; i >= 0; i--) months.push(new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth() - i, 1)));
+  const heat = d => d.cost.heating_gas + d.cost.heating_elec;
+  const total = d => Object.values(d.cost).reduce((a, b) => a + b, 0);
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  return months.map(m => {
+    const key = S(m).slice(0, 7);
+    let cur = 0, prev = 0, hc = 0, hp = 0, ddc = 0, ddp = 0, n = 0, ac = 0;
+    const tc = [], tp = [];
+    for (const [ds, d] of byDate) {
+      if (!ds.startsWith(key)) continue;
+      const p = byDate.get(String(+ds.slice(0, 4) - 1) + ds.slice(4));
+      if (!p) continue;
+      n++; ac += d.era === 'ac';
+      cur += total(d); prev += total(p); hc += heat(d); hp += heat(p);
+      ddc += d.hdd || 0; ddp += p.hdd || 0;
+      if (d.temp != null) tc.push(d.temp);
+      if (p.temp != null) tp.push(p.temp);
     }
+    const f = ddc > 1 ? ddp / ddc : 1;   // scale this year's heating to last year's weather
+    const hcAdj = YOY_W === 'adj' ? hc * f : hc;
+    const curV = YOY_WHAT === 'heat' ? hcAdj : cur - hc + hcAdj;
+    const prevV = YOY_WHAT === 'heat' ? hp : prev;
+    return {m, n, of: mEnd(m).getUTCDate(), era: n && ac * 2 >= n ? 'ac' : 'gas', cur: n ? curV : null, prev: n ? prevV : null, tc: avg(tc), tp: avg(tp)};
   });
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:520px">${g}</svg>`;
+}
+function renderYoY() {
+  if (!BILL.days.length) { emptyPlot('yoy', 'No data yet.'); return; }
+  const rows = yoyData(), have = rows.filter(r => r.n);
+  if (!have.length) { emptyPlot('yoy', 'Needs a year of meter data, so each month has a year-earlier match.'); $('#yoy-hero').textContent = '–'; return; }
+  const sw = DATA.switch_date, acRows = have.filter(r => r.era === 'ac');
+  const what = YOY_WHAT === 'heat' ? 'heating' : 'the bill';
+  const heroRows = acRows.length ? acRows : have;
+  const saved = heroRows.reduce((a, r) => a + r.prev - r.cur, 0);
+  const weather = YOY_W === 'adj' ? ', in the same weather' : '';
+  $('#yoy-hero').textContent = gbp0(Math.abs(saved));
+  $('#yoy-hero').className = 'num ' + (saved >= 0 ? 'good' : 'bad');
+  $('#yoy-hero-sub').textContent = acRows.length
+    ? `${saved >= 0 ? 'less' : 'more'} on ${what} since the heat pump went on, against the same days a year earlier${weather}`
+    : `${saved >= 0 ? 'less' : 'more'} on ${what} over these 12 months than the year before${weather}.${sw ? ` The heat pump comparison starts ${fmtDs(sw)}.` : ''}`;
+  $('#yoy-sub').textContent = 'Each month is compared on the same dates a year earlier, so a part month (like the switch-over month) stays like-for-like. ' +
+    (YOY_W === 'adj' ? "Same weather scales this year's heating by each year's degree days, so a colder month doesn't hide a saving." : 'As billed shows what you actually paid, whatever the weather.');
+  $('#yoy-legend').innerHTML = legendHTML([['A year earlier', css('--exp')], ['This year, gas boiler', css('--gas')], ['This year, heat pump', css('--ac')], ['Running difference, saved above zero', css('--good'), true]]);
+  const x = rows.map(r => `${MONTHS[r.m.getUTCMonth()]} ${String(r.m.getUTCFullYear()).slice(2)}`);
+  let run = 0;
+  const running = rows.map(r => r.n ? (run += r.prev - r.cur) : null);
+  const tip = rows.map(r => r.n ? `${r.n < r.of ? `${r.n} of ${r.of} days compared<br>` : ''}Outside ${r.tc == null ? '–' : r.tc.toFixed(1) + '°C'}, a year earlier ${r.tp == null ? '–' : r.tp.toFixed(1) + '°C'}` : 'No year-earlier match');
+  plot('yoy', [
+    {x, y: rows.map(r => r.prev), type: 'bar', name: 'A year earlier', marker: {color: css('--exp')}, hovertemplate: 'A year earlier: £%{y:.2f}<extra></extra>'},
+    {x, y: rows.map(r => r.cur), type: 'bar', name: 'This year', customdata: tip,
+      marker: {color: rows.map(r => r.era === 'ac' ? css('--ac') : css('--gas')), pattern: {shape: rows.map(r => r.n && r.n < r.of ? '/' : ''), fgcolor: css('--card'), size: 6}},
+      hovertemplate: 'This year: £%{y:.2f}<br>%{customdata}<extra></extra>'},
+    {x, y: running, type: 'scatter', mode: 'lines+markers', yaxis: 'y2', name: 'Running difference', connectgaps: false,
+      line: {color: css('--good'), width: 2.2, shape: 'spline', smoothing: .5},
+      marker: {size: 7, color: running.map(v => v == null ? 'rgba(0,0,0,0)' : v >= 0 ? css('--good') : css('--bad'))},
+      hovertemplate: 'Running difference: £%{y:.2f}<extra></extra>'},
+  ], {height: 420, barmode: 'group', hovermode: 'x unified', margin: {b: 36},
+    yaxis: {domain: [0.34, 1], tickprefix: '£', rangemode: 'tozero'},
+    yaxis2: axis({domain: [0, 0.24], tickprefix: '£', zeroline: true, zerolinecolor: css('--muted')}),
+    xaxis: {anchor: 'y2'}});
 }
 
-function renderMonthly(d) {
-  const head = '<tr><th>Month</th><th>System</th><th>Degree days</th><th>Gas kWh</th><th>Elec kWh</th><th>AC heat kWh</th><th>Hot water kWh</th><th>Elec vs baseline kWh</th><th>Heating £</th><th>£ per degree day</th><th>Whole bill £</th><th>Indoor °C</th></tr>';
-  const rows = d.monthly.slice().reverse().map(m => {
-    const [y, mo] = m.month.split('-');
-    const pill = `<span class="pill" style="background:${m.era === 'gas' ? css('--gas') : css('--ac')}">${m.era === 'gas' ? 'Gas' : 'Air-to-air'}</span>`;
-    return `<tr><td>${MONTHS[+mo - 1]} ${y}${m.days < 28 ? ` <span class="sub">(${m.days}d)</span>` : ''}</td><td>${pill}</td><td>${num(m.hdd)}</td><td>${num(m.gas_kwh)}</td><td>${num(m.elec_kwh)}</td><td>${num(m.ac_kwh)}</td><td>${m.hw_kwh ? num(m.hw_kwh) : '–'}</td><td>${m.era === 'ac' && m.elec_cmp_kwh ? (m.elec_cmp_kwh - m.elec_base_kwh > 0 ? '+' : '−') + num(Math.abs(m.elec_cmp_kwh - m.elec_base_kwh)) : '–'}</td><td>${gbp2(m.heating_cost)}</td><td>${m.cost_per_hdd != null ? gbp2(m.cost_per_hdd) : '–'}</td><td>${gbp2(m.total_cost)}</td><td>${m.indoor_avg ?? '–'}</td></tr>`;
-  });
-  $('#monthly').innerHTML = head + rows.join('');
-}
-
-function renderSources(d) {
-  $('#sources').innerHTML = '<tr><th>Metric</th><th>Source</th><th>Days</th><th>From</th><th>To</th></tr>' +
-    d.sources.map(s => `<tr><td>${esc(s.metric)}</td><td>${esc(s.source)}</td><td>${s.days}</td><td>${s.first}</td><td>${s.last}</td></tr>`).join('');
-  $('#log').innerHTML = '<tr><th>When (UTC)</th><th>Source</th><th>Result</th></tr>' +
-    d.sync_log.map(l => `<tr><td>${esc(l.ts.replace('T', ' ').slice(0, 16))}</td><td>${esc(l.source)}</td><td style="text-align:left;white-space:normal" class="${l.ok ? 'ok' : 'err'}">${esc(l.message)}</td></tr>`).join('');
-}
-
-function renderMethod(d) {
-  const m = d.models, s = d.settings, r = d.reference_year;
-  const fit = (f, unit) => f ? `${num(f.a, 1)} + ${num(f.b, 2)} × degree days (${unit}, R² ${num(f.r2, 2)}, ${f.n} days)` : 'not enough data yet';
-  $('#method').innerHTML = `
-    <p>Degree days use a ${s.hdd_base_c}°C base and Open-Meteo temperatures for your location. Reference weather year: ${r ? `${r.start} to ${r.end} (${num(r.hdd)} degree days)` : 'not available yet'}.</p>
-    <p>Gas model: ${fit(m.gas, 'kWh gas/day')}. The fixed part (${num(m.non_heating_gas_kwh_per_day, 1)} kWh/day) is treated as hot water and cooking; the rest is heating. Boiler efficiency assumed ${s.boiler_efficiency * 100}%.</p>
-    <p>Air-to-air model: ${fit(m.ac, 'kWh electricity/day')}. Days above ${s.cooling_threshold_c}°C count as cooling unless a separate cooling sensor is configured.</p>
-    <p>Electricity baseline: whole-house electricity before the switch is fitted against degree days${m.electricity_gas_era ? ` (${fit(m.electricity_gas_era, 'kWh electricity/day')})` : ''}. After the switch, the model gives the electricity the house would have used in that day's weather without the air-to-air; anything above it is extra. If you add solar, whole-house import will fall for reasons unrelated to heating, so judge the air-to-air from its own sensor then.</p>\n    <p>Projections use today's unit rates for both fuels so price changes don't distort the comparison. With the gas disconnected, the comparison covers everything gas used to do: heating, hot water/cooking (now the electric shower and undersink heaters, assumed to need ${s.hot_water_electric_factor} kWh of electricity per kWh of gas unless measured) and the gas standing charge. Once solar is fitted, air-to-air kWh covered by solar are costed at your export rate (the income you gave up), not the import rate.</p>`;
-}
-
-let DATA = null, GRAN = 'month', RANGE = {};
+let GRAN = 'month', RANGE_N = {};
 const RANGES = {day: [[30, 'Last 30 days'], [60, 'Last 60 days'], [90, 'Last 90 days']],
                 week: [[13, 'Last 13 weeks'], [26, 'Last 26 weeks'], [52, 'Last 52 weeks'], [104, 'Last 2 years']]};
-const lsw = (c, label, dash) => `<span><span style="display:inline-block;width:18px;border-top:2px ${dash ? 'dashed' : 'solid'} ${c};margin-right:5px;vertical-align:3px"></span>${label}</span>`;
-const sw = (c, label, pale) => `<span><span class="sw" style="background:${c};${pale ? 'opacity:.4' : ''}"></span>${label}</span>`;
-
-function weekStart(ds) {          // Monday of the ISO week, as YYYY-MM-DD
+function weekStart(ds) {
   const dt = new Date(ds + 'T12:00:00Z'), wd = (dt.getUTCDay() + 6) % 7;
   dt.setUTCDate(dt.getUTCDate() - wd);
   return dt.toISOString().slice(0, 10);
 }
-const fmtDay = ds => { const [y, m, dd] = ds.split('-'); return `${+dd} ${MONTHS[+m - 1]}`; };
-
 function renderCostChart() {
-  const d = DATA;
-  document.querySelectorAll('#granularity button').forEach(b => b.classList.toggle('on', b.dataset.g === GRAN));
-  const sel = $('#range');
+  const d = DATA, sel = $('#range');
   if (GRAN === 'month') {
-    sel.style.display = 'none';
+    sel.hidden = true;
     $('#costTitle').textContent = "Heating cost by month, at today's prices";
-    const cal = d.calendar, hasBase = cal.some(c => c.grid_base != null), hasAc = cal.some(c => c.grid_ac != null);
-    $('#costSub').textContent = "Gas year vs air-to-air. Air-to-air months are scaled to the gas year's weather so a mild or cold month doesn't skew the comparison." +
-      (hasBase || hasAc ? " The purple lines are total grid electricity for the whole house, at the prices you actually paid, so they never re-price. The bars use today's prices." : '');
-    $('#costLegend').innerHTML = sw(css('--gas'), 'Gas (reference year)') + sw(css('--exp'), `Air-to-air, expected (SCOP ${d.settings.expected_scop})`) + sw(css('--ac'), 'Air-to-air, actual (weather-adjusted)') +
-      (hasBase ? lsw(css('--grid'), 'Total grid electricity, gas year', true) : '') + (hasAc ? lsw(css('--grid'), 'Total grid electricity, after switch') : '');
+    const cal = d.calendar || [], hasBase = cal.some(c => c.grid_base != null), hasAc = cal.some(c => c.grid_ac != null);
+    $('#costSub').textContent = "Gas year against air-to-air. Air-to-air months are scaled to the gas year's weather so a mild or cold month doesn't skew the comparison." +
+      (hasBase || hasAc ? " The purple lines are total grid electricity for the whole house, at the prices you actually paid. The bars use today's prices." : '');
+    $('#costLegend').innerHTML = legendHTML([['Gas (reference year)', css('--gas')], [`Air-to-air, expected (SCOP ${d.settings.expected_scop})`, css('--exp')], ['Air-to-air, actual (weather-adjusted)', css('--ac')],
+      ...(hasBase ? [['Grid electricity, gas year', css('--elec'), true, true]] : []), ...(hasAc ? [['Grid electricity, after switch', css('--elec'), true]] : [])]);
     $('#costTotals').textContent = '';
-    const lines = [];
-    if (hasBase) lines.push({name: 'Total grid electricity, gas year', color: css('--grid'), dash: '6 4',
-      values: cal.map(c => c.grid_base), kwh: cal.map(c => c.grid_base_kwh)});
-    if (hasAc) lines.push({name: 'Total grid electricity, after switch', color: css('--grid'),
-      values: cal.map(c => c.grid_ac), kwh: cal.map(c => c.grid_ac_kwh),
-      partial: cal.map(c => c.grid_ac != null && c.grid_ac_days < c.grid_ac_of),
-      note: cal.map(c => c.grid_ac != null && c.grid_ac_days < c.grid_ac_of ? `So far: ${c.grid_ac_days} of ${c.grid_ac_of} days` : '')});
-    barChart($('#calChart'), cal.map(c => MONTHS[c.cal - 1]), [
-      {name: 'Gas', color: css('--gas'), values: cal.map(c => c.gas_now)},
-      {name: 'Air-to-air expected', color: css('--exp'), values: cal.map(c => c.ac_expected)},
-      {name: 'Air-to-air actual', color: css('--ac'), values: cal.map(c => c.ac_adj)},
-    ], lines);
+    if (!cal.length) { emptyPlot('calChart', 'Needs gas and weather history.'); return; }
+    const x = cal.map(c => MONTHS[c.cal - 1]);
+    const bar = (key, name, colour) => ({x, y: cal.map(c => c[key] ?? null), type: 'bar', name, marker: {color: colour}, hovertemplate: `${name}: £%{y:.2f}<extra></extra>`});
+    const traces = [bar('gas_now', 'Gas', css('--gas')), bar('ac_expected', 'Air-to-air expected', css('--exp')), bar('ac_adj', 'Air-to-air actual', css('--ac'))];
+    if (hasBase) traces.push({x, y: cal.map(c => c.grid_base ?? null), type: 'scatter', mode: 'lines+markers', name: 'Grid electricity, gas year', line: {color: css('--elec'), dash: 'dash', width: 2}, marker: {size: 6},
+      customdata: cal.map(c => c.grid_base_kwh == null ? '' : Math.round(c.grid_base_kwh) + ' kWh'), hovertemplate: 'Grid electricity, gas year: £%{y:.2f} (%{customdata})<extra></extra>'});
+    if (hasAc) traces.push({x, y: cal.map(c => c.grid_ac ?? null), type: 'scatter', mode: 'lines+markers', name: 'Grid electricity, after switch', line: {color: css('--elec'), width: 2},
+      marker: {size: 7, color: cal.map(c => c.grid_ac != null && c.grid_ac_days < c.grid_ac_of ? css('--card') : css('--elec')), line: {color: css('--elec'), width: 2}},
+      customdata: cal.map(c => c.grid_ac == null ? '' : `${Math.round(c.grid_ac_kwh)} kWh${c.grid_ac_days < c.grid_ac_of ? `, ${c.grid_ac_days} of ${c.grid_ac_of} days so far` : ''}`),
+      hovertemplate: 'Grid electricity, after switch: £%{y:.2f} (%{customdata})<extra></extra>'});
+    plot('calChart', traces, {height: 300, barmode: 'group', hovermode: 'x unified', yaxis: {tickprefix: '£', rangemode: 'tozero'}});
     return;
   }
-  sel.style.display = '';
-  const opts = RANGES[GRAN], cur = RANGE[GRAN] ?? opts[1][0];
+  sel.hidden = false;
+  const opts = RANGES[GRAN], cur = RANGE_N[GRAN] ?? opts[1][0];
   sel.innerHTML = opts.map(([v, l]) => `<option value="${v}" ${v == cur ? 'selected' : ''}>${l}</option>`).join('');
   const unit = GRAN === 'day' ? 'day' : 'week';
   $('#costTitle').textContent = `Heating cost by ${unit}, at today's prices`;
-  const acBasis = d.ac_estimate_basis === 'measured' ? 'your measured air-to-air efficiency' : `SCOP ${d.settings.expected_scop}`;
-  $('#costSub').textContent = `Both systems for every ${unit}, in that ${unit}'s weather. Solid is what the running system actually cost; pale is an estimate for the other system (gas from your gas-year model, air-to-air from ${acBasis}).`;
-  $('#costLegend').innerHTML = sw(css('--gas'), 'Gas, actual') + sw(css('--gas'), 'Gas, estimated', true) + sw(css('--ac'), 'Air-to-air, actual') + sw(css('--ac'), 'Air-to-air, estimated', true);
-
-  // bucket the daily series
+  const basis = d.ac_estimate_basis === 'measured' ? 'your measured air-to-air efficiency' : `SCOP ${d.settings.expected_scop}`;
+  $('#costSub').textContent = `Both systems for every ${unit}, in that ${unit}'s weather. Solid is what the running system cost; pale is an estimate for the other system (gas from your gas-year model, air-to-air from ${basis}).`;
+  $('#costLegend').innerHTML = legendHTML([['Gas, actual', css('--gas')], ['Gas, estimated', css('--gas') + '66'], ['Air-to-air, actual', css('--ac')], ['Air-to-air, estimated', css('--ac') + '66']]);
   const buckets = new Map();
-  for (const r of d.daily_costs) {
+  for (const r of d.daily_costs || []) {
     const k = GRAN === 'day' ? r.d : weekStart(r.d);
     const b = buckets.get(k) || {k, ga: 0, ge: 0, aa: 0, ae: 0, n: 0, t: 0};
     for (const f of ['ga', 'ge', 'aa', 'ae']) b[f] += r[f] || 0;
     b.n++; b.t += r.t; buckets.set(k, b);
   }
   const list = [...buckets.values()].sort((a, b) => a.k < b.k ? -1 : 1).slice(-cur);
-  if (!list.length) { $('#calChart').innerHTML = '<div class="sub" style="padding:30px 0">No data with temperatures yet.</div>'; $('#costTotals').textContent = ''; return; }
-  const labels = list.map(b => GRAN === 'day' ? fmtDay(b.k) : 'w/c ' + fmtDay(b.k));
-  stackedBars($('#calChart'), labels, list.map(b => [
-    [{v: b.ga, c: css('--gas'), n: 'Gas, actual'}, {v: b.ge, c: css('--gas'), o: .4, n: 'Gas, estimated'}],
-    [{v: b.aa, c: css('--ac'), n: 'Air-to-air, actual'}, {v: b.ae, c: css('--ac'), o: .4, n: 'Air-to-air, estimated'}],
-  ]), list.map((b, i) => `${labels[i]} · avg ${num(b.t / b.n, 1)}°C${GRAN === 'week' && b.n < 7 ? ` · ${b.n} of 7 days so far` : ''}`));
+  if (!list.length) { emptyPlot('calChart', 'No data with temperatures yet.'); $('#costTotals').textContent = ''; return; }
+  const x = list.map(b => b.k);
+  const tipT = list.map(b => `${GRAN === 'week' ? 'Week from ' : ''}${fmtDs(b.k)}: avg ${num(b.t / b.n, 1)}°C${GRAN === 'week' && b.n < 7 ? `, ${b.n} of 7 days so far` : ''}`);
+  plot('calChart', [
+    {x, y: list.map(b => b.ga + b.ge), type: 'bar', name: 'Gas', customdata: tipT, marker: {color: list.map(b => b.ga >= b.ge ? css('--gas') : css('--gas') + '66')},
+      hovertemplate: '%{customdata}<br>Gas: £%{y:.2f}<extra></extra>'},
+    {x, y: list.map(b => b.aa + b.ae), type: 'bar', name: 'Air-to-air', marker: {color: list.map(b => b.aa >= b.ae ? css('--ac') : css('--ac') + '66')},
+      hovertemplate: 'Air-to-air: £%{y:.2f}<extra></extra>'},
+  ], {height: 300, barmode: 'group', hovermode: 'x unified', yaxis: {tickprefix: '£', rangemode: 'tozero'}, xaxis: {type: 'date', tickformat: '%-d %b'}});
   const tot = list.reduce((s, b) => ({g: s.g + b.ga + b.ge, a: s.a + b.aa + b.ae}), {g: 0, a: 0});
   const diff = tot.a - tot.g;
-  $('#costTotals').innerHTML = `Over this period: gas <b>${gbp2(tot.g)}</b> vs air-to-air <b>${gbp2(tot.a)}</b> · ` +
-    `<span class="${diff > 0 ? 'bad' : 'good'}">air-to-air ${diff > 0 ? 'costs' : 'saves'} ${gbp2(Math.abs(diff))}</span> (heating only)`;
+  $('#costTotals').innerHTML = `Over this period: gas <b>${gbp(tot.g)}</b> against air-to-air <b>${gbp(tot.a)}</b> · <span class="${diff > 0 ? 'bad' : 'good'}">air-to-air ${diff > 0 ? 'costs' : 'saves'} ${gbp(Math.abs(diff))}</span> (heating only)`;
 }
 
-function stackedBars(el, cats, groups, titles) {
-  const n = cats.length, gw = Math.max(14, Math.min(70, 900 / n)), L = 48, B = 28, T = 10, H = 260;
-  const W = Math.max(600, L + 10 + n * gw);
-  const max = Math.max(0.5, ...groups.flatMap(g => g.map(st => st.reduce((s, x) => s + (x.v || 0), 0))));
-  const step = niceStep(max / 4), top = Math.ceil(max / step) * step;
-  const y = v => T + (H - T - B) * (1 - v / top);
-  const bw = Math.max(4, Math.min(18, (gw - 4) / 2));
-  const every = Math.ceil(n / Math.floor((W - L) / 60));
-  let g = '';
-  for (let v = 0; v <= top + 1e-9; v += step)
-    g += `<line x1="${L}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--line')}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">£${+v.toFixed(2)}</text>`;
-  groups.forEach((stacks, i) => {
-    const x0 = L + i * gw + (gw - bw * 2) / 2;
-    g += `<g style="cursor:pointer" data-tip="${esc(titles[i] + '\n' + stacks.flat().filter(s => s.v > 0.004).map(s => `${s.n}: £${s.v.toFixed(2)}`).join('\n'))}">`;
-    g += `<rect x="${L + i * gw}" y="${T}" width="${gw}" height="${H - T - B}" fill="transparent"/>`;
-    stacks.forEach((st, j) => {
-      let base = 0;
-      st.forEach(seg => {
-        if (!(seg.v > 0)) return;
-        g += `<rect x="${x0 + j * bw}" y="${y(base + seg.v)}" width="${Math.max(1, bw - 1.5)}" height="${y(base) - y(base + seg.v)}" fill="${seg.c}" fill-opacity="${seg.o || 1}"/>`;
-        base += seg.v;
-      });
-    });
-    g += '</g>';
-    if (i % every === 0) g += `<text x="${L + i * gw + gw / 2}" y="${H - 8}" text-anchor="middle">${cats[i]}</text>`;
-  });
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${Math.min(W, 560)}px">${g}</svg>`;
-}
-
-let HEAT_GRAN = 'day';
-const HEAT_LABEL = {gas: 'Heat from gas boiler', ac: 'Air-to-air electricity', elec_gas: 'Whole-house electricity (before switch)', elec_ac: 'Whole-house electricity (after switch)'};
-const tag = (pts, src) => { const out = pts.map(p => [p[0], p[1], p[2], null, src]); out.src = src; return out; };
-// Weekly/monthly points are averages per day, so the axes and trend lines stay the same; they just smooth out the noise.
+let HEAT_GRAN = 'day', ELEC_GRAN = 'day';
 function bucketPoints(points, gran) {
-  const base = DATA.settings.hdd_base_c, temp = h => h > 0 ? `${num(base - h, 1)}°C` : `${base}°C or warmer`;
-  if (gran === 'day') return points.map(p => [p[0], p[1], p[2], `${fmtDay(p[2])} ${p[2].slice(0, 4)}\nAverage outside: ${temp(p[0])} (${num(p[0], 1)} degree days)\n${HEAT_LABEL[p[4]]}: ${num(p[1], 1)} kWh`]);
+  if (gran === 'day') return points.map(p => ({x: p[0], y: p[1], label: fmtDs(p[2]) + ' ' + p[2].slice(0, 4), n: 1}));
   const m = new Map();
   for (const [x, y, ds] of points) {
     const k = gran === 'week' ? weekStart(ds) : ds.slice(0, 7);
-    const b = m.get(k) || {k, x: 0, y: 0, n: 0, s: points.src}; b.x += x; b.y += y; b.n++; m.set(k, b);
+    const b = m.get(k) || {k, x: 0, y: 0, n: 0}; b.x += x; b.y += y; b.n++; m.set(k, b);
   }
-  return [...m.values()].filter(b => b.n >= 3).map(b => {
-    const label = gran === 'week' ? `w/c ${fmtDay(b.k)} ${b.k.slice(0, 4)}` : `${MONTHS[+b.k.slice(5, 7) - 1]} ${b.k.slice(0, 4)}`;
-    return [b.x / b.n, b.y / b.n, b.k, `${label} (${b.n} days)\nAverage outside: ${temp(b.x / b.n)} (${num(b.x / b.n, 1)} degree days)\n${HEAT_LABEL[b.s]}: ${num(b.y / b.n, 1)} kWh/day on average`];
+  return [...m.values()].filter(b => b.n >= 3).map(b => ({x: b.x / b.n, y: b.y / b.n, n: b.n,
+    label: gran === 'week' ? `Week from ${fmtDs(b.k)} ${b.k.slice(0, 4)}` : `${MONTHS[+b.k.slice(5, 7) - 1]} ${b.k.slice(0, 4)}`}));
+}
+function scatterPlot(id, sets, gran) {
+  const base = DATA.settings.hdd_base_c, all = sets.flatMap(s => s.points);
+  if (!all.length) { emptyPlot(id, 'No data with temperatures yet.'); return; }
+  const xmax = Math.max(1, ...all.map(p => p.x));
+  const size = {day: 6, week: 9, month: 13}[gran], op = {day: .55, week: .7, month: .8}[gran];
+  const traces = [];
+  sets.forEach(s => {
+    traces.push({x: s.points.map(p => p.x), y: s.points.map(p => p.y), type: 'scatter', mode: 'markers', name: s.name,
+      marker: {color: s.color, size, opacity: op, line: {width: 0}},
+      customdata: s.points.map(p => `${p.label}${p.n > 1 ? ` (${p.n} days)` : ''}<br>Outside ${num(base - p.x, 1)}°C (${num(p.x, 1)} degree days)`),
+      hovertemplate: `%{customdata}<br>${s.name}: %{y:.1f} kWh${gran === 'day' ? '' : ' a day'}<extra></extra>`});
+    if (s.fit && s.points.length) {
+      const x2 = Math.max(...s.points.map(p => p.x));
+      traces.push({x: [0, x2], y: [Math.max(0, s.fit.a), Math.max(0, s.fit.a + s.fit.b * x2)], type: 'scatter', mode: 'lines', line: {color: s.color, width: 2.6}, hoverinfo: 'skip'});
+    }
+  });
+  const step = xmax > 12 ? 4 : 2, ticks = [];
+  for (let v = 0; v <= xmax + 1e-9; v += step) ticks.push(v);
+  plot(id, traces, {height: 320, margin: {b: 70},
+    xaxis: {title: {text: 'Heating degree days (colder →), outside temperature underneath', font: {size: 12}}, tickvals: ticks, ticktext: ticks.map(v => `${v}<br>${+(base - v).toFixed(1)}°C`), rangemode: 'tozero'},
+    yaxis: {title: {text: gran === 'day' ? 'kWh a day' : 'kWh a day (average)', font: {size: 12}}, rangemode: 'tozero'}});
+}
+function renderHeatScatter() {
+  const d = DATA, eff = d.settings.boiler_efficiency;
+  $('#heatSub').textContent = `Each dot is ${{day: 'a day', week: 'a week (daily average)', month: 'a month (daily average)'}[HEAT_GRAN]}. Gas dots show useful heat (gas × boiler efficiency); air-to-air dots show electricity used. The gap between the lines is the efficiency difference.`;
+  scatterPlot('scatter', [
+    {name: 'Heat from gas', color: css('--gas'), points: bucketPoints(d.scatter.gas, HEAT_GRAN), fit: d.models.gas ? {a: 0, b: d.models.gas.b * eff} : null},
+    {name: 'Air-to-air electricity', color: css('--ac'), points: bucketPoints(d.scatter.ac, HEAT_GRAN), fit: d.models.ac},
+  ], HEAT_GRAN);
+}
+function renderElecScatter() {
+  const d = DATA, fit = d.models.electricity_gas_era;
+  $('#elecSub').textContent = `Each dot is ${{day: 'a day', week: 'a week (daily average)', month: 'a month (daily average)'}[ELEC_GRAN]} of whole-house electricity. The line is the pre-switch baseline: ` +
+    (fit ? `${num(Math.max(0, fit.a), 1)} kWh a day plus ${num(fit.b, 2)} kWh per degree day (R² ${num(fit.r2, 2)}). ` : 'not fitted yet (needs 14+ days with temperatures). ') +
+    'Dots above the line after the switch are extra electricity: the air-to-air' + (d.settings.keep_gas_supply ? '.' : ', plus electric hot water.');
+  scatterPlot('elecScatter', [
+    {name: 'Before the switch', color: css('--exp'), points: bucketPoints(d.scatter.elec_gas || [], ELEC_GRAN), fit: fit ? {a: fit.a, b: fit.b} : null},
+    {name: 'After the switch', color: css('--ac'), points: bucketPoints(d.scatter.elec_ac || [], ELEC_GRAN)},
+  ], ELEC_GRAN);
+}
+function renderMonthly() {
+  const head = '<thead><tr><th>Month</th><th>System</th><th>Degree days</th><th>Gas kWh</th><th>Elec kWh</th><th>AC heat kWh</th><th>Hot water kWh</th><th>Elec vs baseline kWh</th><th>Heating £</th><th>£ per degree day</th><th>Whole bill £</th><th>Indoor °C</th></tr></thead>';
+  const rows = (DATA.monthly || []).slice().reverse().map(m => {
+    const [y, mo] = m.month.split('-');
+    const pill = `<span class="pill" style="background:${m.era === 'gas' ? css('--gas') : css('--ac')}">${m.era === 'gas' ? 'Gas' : 'Air-to-air'}</span>`;
+    const dv = m.elec_cmp_kwh - m.elec_base_kwh;
+    return `<tr><td>${MONTHS[+mo - 1]} ${y}${m.days < 28 ? ` <span class="sub">(${m.days}d)</span>` : ''}</td><td>${pill}</td><td>${num(m.hdd)}</td><td>${num(m.gas_kwh)}</td><td>${num(m.elec_kwh)}</td><td>${num(m.ac_kwh)}</td><td>${m.hw_kwh ? num(m.hw_kwh) : '–'}</td><td>${m.era === 'ac' && m.elec_cmp_kwh ? (dv > 0 ? '+' : '−') + num(Math.abs(dv)) : '–'}</td><td>${gbp(m.heating_cost)}</td><td>${m.cost_per_hdd != null ? gbp(m.cost_per_hdd) : '–'}</td><td>${gbp(m.total_cost)}</td><td>${m.indoor_avg ?? '–'}</td></tr>`;
+  });
+  $('#monthly').innerHTML = head + '<tbody>' + rows.join('') + '</tbody>';
+}
+function renderHeating() {
+  renderHeatCards(); renderYoY(); renderCostChart(); renderHeatScatter(); renderElecScatter(); renderMonthly();
+}
+
+// ---------------------------------------------------------------- bill and plugs
+function renderHist() {
+  const cats = activeCats();
+  $('#hist-legend').innerHTML = legendHTML(cats.map(([k, l]) => [l, COLOR[k]]));
+  if (!BILL.days.length) { emptyPlot('hist', 'No meter data yet.'); return; }
+  let x, vals, hover;
+  if (RANGE === 'monthly') {
+    $('#hist-title').textContent = 'Cost by month';
+    const by = new Map();
+    for (const d of BILL.days) { const k = d.date.slice(0, 7); (by.get(k) || by.set(k, []).get(k)).push(d); }
+    const months = [...by.keys()].sort().slice(-13), lastDay = BILL.days[BILL.days.length - 1].date;
+    x = months.map(m => m + '-01');
+    vals = Object.fromEntries(cats.map(([k]) => [k, months.map(m => by.get(m).reduce((a, d) => a + d.cost[k], 0))]));
+    hover = months.map(m => {
+      const ds = by.get(m), t = ds.filter(d => d.temp != null).map(d => d.temp);
+      const part = S(mEnd(D(m + '-01'))) > lastDay;
+      return `${LONG[+m.slice(5) - 1]} ${m.slice(0, 4)}${part ? ' (so far)' : ''}<br>${t.length ? `Outside ${(t.reduce((a, b) => a + b, 0) / t.length).toFixed(1)}°C on average` : ''}`;
+    });
+  } else {
+    $('#hist-title').textContent = 'Cost by day, last 60 days';
+    const ds = BILL.days.slice(-60);
+    x = ds.map(d => d.date);
+    vals = Object.fromEntries(cats.map(([k]) => [k, ds.map(d => d.cost[k])]));
+    hover = ds.map(d => `${new Date(d.date + 'T12:00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})}${d.temp != null ? `<br>Outside ${d.temp.toFixed(1)}°C` : ''}`);
+  }
+  const totals = x.map((_, i) => cats.reduce((a, [k]) => a + vals[k][i], 0));
+  const traces = cats.map(([k, l], j) => ({x, y: vals[k], type: 'bar', name: l, marker: {color: COLOR[k], line: {color: css('--card'), width: .6}},
+    customdata: hover.map((h, i) => `${h}<br>Total ${gbp(totals[i])}`),
+    hovertemplate: (j === 0 ? '%{customdata}<br>' : '') + `${l}: £%{y:.2f}<extra></extra>`}));
+  plot('hist', traces, {height: 380, barmode: 'stack', hovermode: 'x unified', yaxis: {tickprefix: '£'},
+    xaxis: RANGE === 'monthly' ? {type: 'date', tickformat: '%b %y', dtick: 'M1'} : {type: 'date', tickformat: '%-d %b'}});
+}
+
+function renderDevices() {
+  const last = BILL.days.length ? D(BILL.days[BILL.days.length - 1].date) : null;
+  if (!last) { $('#devices').innerHTML = ''; return; }
+  const P = periods('month', last), A = agg(...P.a), B = agg(...P.b);
+  const price = DATA.projection?.prices?.electricity || 0;
+  $('#dev-sub').textContent = `Measured by the UPS and smart plugs for ${P.aName}, with ${P.bName} for comparison. Average draw counts only days with readings. The yearly figure assumes that draw all year at today's ${num(price * 100, 1)}p/kWh.`;
+  let html = `<thead><tr><th>Device</th><th>Average draw</th><th>${esc(cap(P.aName))}</th><th>Cost</th><th>${esc(cap(P.bName))}</th><th>A year</th></tr></thead><tbody>`;
+  for (const g of GROUPS) {
+    for (const dev of g.devices) {
+      const n = dev.name, a = A.devices[n] || 0, b = B.devices[n] || 0, dd = A.devDays[n] || 0, w = dd ? a / dd / 24 * 1000 : 0;
+      const where = dev.excludes.length ? ` · ${esc(g.name)}, excluding ${dev.excludes.map(esc).join(', ')}` : dev.inside ? ` · ${esc(g.name)}, plugged into ${esc(dev.inside)}` : ` · ${esc(g.name)}`;
+      const draw = !dd ? 'no readings' : dd < A.days ? `${Math.round(w)} W <span class="sub">(${dd} of ${A.days} days)</span>` : `${Math.round(w)} W`;
+      const pa = A.kwh[g.key] ? A.cost[g.key] / A.kwh[g.key] : price, pb = B.kwh[g.key] ? B.cost[g.key] / B.kwh[g.key] : price;
+      html += `<tr><td><span class="dot" style="--sw:${COLOR[g.key]}"></span>${esc(n)} <span class="sub">${where}</span></td><td>${draw}</td><td>${kwh(a)}</td><td>${gbp(a * pa)}</td><td>${gbp(b * pb)}</td><td>${dd ? gbp0(w / 1000 * 8766 * price) : '–'}</td></tr>`;
+    }
+  }
+  if (!GROUPS.some(g => g.devices.length)) html += `<tr><td colspan="6" class="empty">No plugs yet. Click Edit plugs to add your first one.</td></tr>`;
+  $('#devices').innerHTML = html + '</tbody>';
+  const notes = BILL.notes || [];
+  $('#plug-notes').hidden = !notes.length;
+  $('#plug-notes-sum').textContent = `Plug notes (${notes.length})`;
+  $('#plug-notes ul').innerHTML = notes.map(n => `<li>${esc(n)}</li>`).join('');
+}
+
+function renderData() {
+  const d = DATA;
+  $('#sources').innerHTML = '<thead><tr><th>Metric</th><th>Source</th><th>Days</th><th>From</th><th>To</th></tr></thead><tbody>' +
+    d.sources.map(s => `<tr><td>${esc(s.metric)}</td><td>${esc(s.source)}</td><td>${s.days}</td><td>${s.first}</td><td>${s.last}</td></tr>`).join('') + '</tbody>';
+  $('#log').innerHTML = '<thead><tr><th>When (UTC)</th><th>Source</th><th>Result</th></tr></thead><tbody>' +
+    d.sync_log.map(l => `<tr><td>${esc(l.ts.replace('T', ' ').slice(0, 16))}</td><td>${esc(l.source)}</td><td style="text-align:left;white-space:normal" class="${l.ok ? 'ok' : 'err'}">${esc(l.message)}</td></tr>`).join('') + '</tbody>';
+  const m = d.models, s = d.settings, r = d.reference_year;
+  const fit = (f, unit) => f ? `${num(f.a, 1)} + ${num(f.b, 2)} × degree days (${unit}, R² ${num(f.r2, 2)}, ${f.n} days)` : 'not enough data yet';
+  $('#method').innerHTML = `
+    <p>Degree days use a ${s.hdd_base_c}°C base and Open-Meteo temperatures for your location. Reference weather year: ${r ? `${r.start} to ${r.end} (${num(r.hdd)} degree days)` : 'not available yet'}.</p>
+    <p>Gas model: ${fit(m.gas, 'kWh gas a day')}. The fixed part (${num(m.non_heating_gas_kwh_per_day, 1)} kWh a day) is hot water and cooking; the rest is heating. Boiler efficiency assumed ${s.boiler_efficiency * 100}%.</p>
+    <p>Air-to-air model: ${fit(m.ac, 'kWh electricity a day')}. Days above ${s.cooling_threshold_c}°C count as cooling unless a separate cooling sensor is set up.</p>
+    <p>Electricity baseline: whole-house electricity before the switch is fitted against degree days${m.electricity_gas_era ? ` (${fit(m.electricity_gas_era, 'kWh electricity a day')})` : ''}. After the switch, anything above it is extra.</p>
+    <p>The bill breakdown shares each day's electricity out in order: monitored plugs (nested plugs netted out of the plug they sit behind), heating electricity (the heat pump after the switch, the boiler's pump and fan before it), electric hot water once the gas is off, then the rest of the house. Each day is costed at that day's own rates.</p>
+    <p>Projections use today's unit rates for both fuels so price changes don't distort the comparison.</p>`;
+}
+function renderBill() { renderHist(); renderDevices(); renderData(); }
+
+// ---------------------------------------------------------------- plug editor
+let SENSORS = [];
+const dlg = $('#plugs-dlg');
+function devHTML(d = {}, heating = false) {
+  return `<div class="dev${heating ? ' no-inside' : ''}">
+    <label>Name<input class="d-name" value="${esc(d.name || '')}" placeholder="${heating ? 'Heat pump' : 'Fridge freezer'}"></label>
+    <label class="wide">Home Assistant sensor<input class="d-id" list="ha-sensors" value="${esc(d.id || '')}" placeholder="Search, e.g. current_power" autocomplete="off" spellcheck="false"></label>
+    <label>Multiplier<input class="d-mult" type="number" step="0.01" min="0" value="${d.multiplier != null && d.multiplier !== 1 ? d.multiplier : ''}" placeholder="1"></label>
+    <label>Rated W<input class="d-nom" type="number" step="1" min="0" value="${d.nominal_w ?? ''}" placeholder="for % only" title="Only needed when the sensor reports load in %"></label>
+    <label class="d-in-wrap">Plugged into<select class="d-in" data-value="${esc(d.inside || '')}"></select></label>
+    <button type="button" class="link danger" data-act="del-dev">Remove</button>
+    <div class="d-unit"></div>
+  </div>`;
+}
+function groupHTML(g = {name: '', devices: []}) {
+  return `<fieldset class="pg" data-key="${esc(g.key || '')}">
+    <div class="pg-head"><input class="pg-name" value="${esc(g.name)}" placeholder="Group name, e.g. Kitchen" aria-label="Group name">
+      <button type="button" class="link danger" data-act="del-group">Remove group</button></div>
+    <div class="pg-devs">${g.devices.map(d => devHTML(d)).join('')}</div>
+    <div><button type="button" class="link" data-act="add-dev">+ Add plug</button></div>
+  </fieldset>`;
+}
+function heatingHTML(h = {switch_date: null, devices: []}) {
+  return `<fieldset class="pg hp">
+    <div class="pg-head"><h3>Heat pump</h3></div>
+    <p class="sub" style="margin:0">The clamp or meter on the heat pump's own supply. From the switch-on date its readings replace the estimate. Before that the boiler's pump and fan are still estimated, so fitting the clamp early does no harm. Prefer a kWh energy sensor; a W power sensor works too.</p>
+    <label class="hp-date">Heat pump switched on<input type="date" class="hp-switch" value="${esc(h.switch_date || '')}"></label>
+    <div class="pg-devs">${h.devices.map(d => devHTML(d, true)).join('')}</div>
+    <div><button type="button" class="link" data-act="add-hp">+ Add heat pump meter</button></div>
+  </fieldset>`;
+}
+function refreshInside() {
+  const names = [...dlg.querySelectorAll('.pg:not(.hp) .d-name')].map(i => i.value.trim()).filter(Boolean);
+  dlg.querySelectorAll('.pg:not(.hp) .dev').forEach(row => {
+    const sel = row.querySelector('.d-in'), own = row.querySelector('.d-name').value.trim();
+    const cur = sel.value || sel.dataset.value || '';
+    sel.innerHTML = '<option value="">The wall</option>' + names.filter(n => n !== own).map(n => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    sel.dataset.value = '';
   });
 }
-
-function renderHeat() {
-  const d = DATA, eff = d.settings.boiler_efficiency, gran = HEAT_GRAN;
-  document.querySelectorAll('#heatGran button').forEach(b => b.classList.toggle('on', b.dataset.g === gran));
-  const unit = {day: 'a day', week: 'a week (daily average)', month: 'a month (daily average)'}[gran];
-  $('#heatSub').textContent = `Each dot is ${unit}. Gas dots show useful heat (gas × boiler efficiency); air-to-air dots show electricity used. The gap between the lines is the efficiency difference.` +
-    (gran === 'day' ? '' : ' Averaging smooths out day-to-day noise such as sunny days or days away.');
-  const r = {day: 2.6, week: 4.5, month: 7}[gran], op = {day: .55, week: .7, month: .8}[gran];
-  const sets = [
-    {color: css('--gas'), points: bucketPoints(tag(d.scatter.gas, 'gas'), gran), fit: d.models.gas ? {a: 0, b: d.models.gas.b * eff} : null, r, op},
-    {color: css('--ac'), points: bucketPoints(tag(d.scatter.ac, 'ac'), gran), fit: d.models.ac, r, op},
-  ];
-  sets.xLabel = gran === 'day' ? 'Heating degree days (colder →)' : 'Average heating degree days per day (colder →)';
-  scatter($('#scatter'), sets);
+function unitHint(row) {
+  const id = row.querySelector('.d-id').value.trim(), hint = row.querySelector('.d-unit');
+  if (!id) { hint.textContent = ''; return; }
+  const s = SENSORS.find(x => x.id === id);
+  hint.className = 'd-unit' + (s || !SENSORS.length ? '' : ' bad');
+  hint.textContent = s ? `${s.name === s.id ? 'Found in Home Assistant' : s.name} · ${s.unit}${s.unit === '%' ? '. Set the rated watts so this can be turned into W.' : ''}`
+    : SENSORS.length ? "Not in Home Assistant's statistics list. Check the id, or that the sensor has a state_class." : '';
 }
-let ELEC_GRAN = 'day';
-function renderElec() {
-  const d = DATA, eb = d.electricity_baseline, gran = ELEC_GRAN;
-  document.querySelectorAll('#elecGran button').forEach(b => b.classList.toggle('on', b.dataset.g === gran));
-  const unit = {day: 'a day', week: 'a week (daily average)', month: 'a month (daily average)'}[gran];
-  const fit = d.models.electricity_gas_era;
-  $('#elecSub').textContent = `Each dot is ${unit} of whole-house electricity. The line is the pre-switch baseline: ` +
-    (fit ? `${num(Math.max(0, fit.a), 1)} kWh/day plus ${num(fit.b, 2)} kWh per degree day (R² ${num(fit.r2, 2)}). ` : 'not fitted yet (needs 14+ days with temperatures). ') +
-    'Dots above the line after the switch are extra electricity, which is the air-to-air' + (d.settings.keep_gas_supply ? '.' : ' plus electric hot water.');
-  const r = {day: 2.6, week: 4.5, month: 7}[gran], op = {day: .55, week: .7, month: .8}[gran];
-  const sets = [
-    {color: css('--exp'), points: bucketPoints(tag(d.scatter.elec_gas || [], 'elec_gas'), gran), fit: fit ? {a: fit.a, b: fit.b} : null, r, op},
-    {color: css('--ac'), points: bucketPoints(tag(d.scatter.elec_ac || [], 'elec_ac'), gran), r, op},
-  ];
-  sets.xLabel = gran === 'day' ? 'Heating degree days (colder →)' : 'Average heating degree days per day (colder →)';
-  scatter($('#elecScatter'), sets);
+function plugsMsg(text, bad) { const m = $('#plugs-msg'); m.textContent = text; m.className = 'msg' + (bad ? ' bad' : ''); }
+function collect() {
+  const dev = r => ({id: r.querySelector('.d-id').value.trim(), name: r.querySelector('.d-name').value.trim(),
+    multiplier: r.querySelector('.d-mult').value || null, nominal_w: r.querySelector('.d-nom').value || null, inside: r.querySelector('.d-in').value || null});
+  const hp = dlg.querySelector('fieldset.hp');
+  return {
+    groups: [...dlg.querySelectorAll('fieldset.pg:not(.hp)')].map(fs => ({key: fs.dataset.key || undefined, name: fs.querySelector('.pg-name').value.trim(), devices: [...fs.querySelectorAll('.dev')].map(dev)})),
+    heating: {switch_date: hp.querySelector('.hp-switch').value || null, devices: [...hp.querySelectorAll('.dev')].map(r => { const d = dev(r); delete d.inside; return d; })},
+  };
 }
-const TIP = $('#tip');
-function showTip(e) {
-  const t = e.target.closest && e.target.closest('[data-tip]');
-  if (!t) { TIP.style.display = 'none'; return; }
-  TIP.textContent = t.dataset.tip; TIP.style.display = 'block';
-  const w = TIP.offsetWidth, h = TIP.offsetHeight;
-  TIP.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + 'px';
-  TIP.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 10 : e.clientY + 14) + 'px';
+async function openPlugs() {
+  plugsMsg('');
+  $('#plugs-body').innerHTML = '<p class="sub">Loading…</p>';
+  dlg.showModal();
+  const [p, sens] = await Promise.all([
+    fetch('api/plugs').then(r => r.json()),
+    fetch('api/ha-sensors').then(r => r.json()).catch(e => ({sensors: [], error: String(e)})),
+  ]);
+  SENSORS = sens.sensors || [];
+  $('#ha-sensors').innerHTML = SENSORS.map(s => `<option value="${esc(s.id)}">${esc(s.name)} · ${esc(s.unit)}</option>`).join('');
+  $('#plugs-body').innerHTML = heatingHTML(p.heating) + (p.groups.length ? p.groups.map(g => groupHTML(g)).join('') : '<p class="sub no-groups">No plug groups yet. Add a group, then add plugs to it.</p>');
+  refreshInside();
+  dlg.querySelectorAll('.dev').forEach(unitHint);
+  if (sens.error) plugsMsg(`${sens.error}. You can still type sensor ids by hand.`, true);
+  else if (p.source === 'config') plugsMsg('Plugs currently come from config.yaml. Once you save here, this editor is used instead.');
 }
-document.addEventListener('mousemove', showTip);
-document.addEventListener('click', showTip);
-document.querySelectorAll('#heatGran button').forEach(b => b.onclick = () => { HEAT_GRAN = b.dataset.g; renderHeat(); });
-document.querySelectorAll('#elecGran button').forEach(b => b.onclick = () => { ELEC_GRAN = b.dataset.g; renderElec(); });
+dlg.addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const fs = b.closest('fieldset');
+  if (b.dataset.act === 'add-hp' || b.dataset.act === 'add-dev') {
+    fs.querySelector('.pg-devs').insertAdjacentHTML('beforeend', devHTML({}, b.dataset.act === 'add-hp'));
+    refreshInside();
+    fs.querySelector('.dev:last-child .d-name').focus();
+  } else if (b.dataset.act === 'del-dev') { b.closest('.dev').remove(); refreshInside(); }
+  else if (b.dataset.act === 'del-group') { fs.remove(); refreshInside(); }
+});
+dlg.addEventListener('input', e => {
+  const row = e.target.closest('.dev');
+  if (e.target.classList.contains('d-id') && row) {
+    const s = SENSORS.find(x => x.id === e.target.value.trim()), nm = row.querySelector('.d-name');
+    if (s && !nm.value.trim() && s.name !== s.id) nm.value = s.name.replace(/\s*(current power|current consumption|power|energy)$/i, '');
+    unitHint(row);
+  }
+  if (e.target.classList.contains('d-name')) refreshInside();
+});
+$('#add-group').addEventListener('click', () => {
+  const body = $('#plugs-body');
+  body.querySelector('.no-groups')?.remove();
+  body.insertAdjacentHTML('beforeend', groupHTML({name: '', devices: [{}]}));
+  refreshInside();
+  body.querySelector('fieldset:last-child .pg-name').focus();
+});
+$('#plugs-cancel').addEventListener('click', () => dlg.close());
+$('#plugs-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = $('#plugs-save'); btn.disabled = true; plugsMsg('Saving…');
+  try {
+    const r = await fetch('api/plugs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(collect())});
+    const res = await r.json();
+    if (!r.ok || !res.ok) { plugsMsg(res.message || "Couldn't save the plugs.", true); return; }
+    dlg.close();
+    toast('Plugs saved. Fetching history for any new plugs…');
+    setTimeout(load, 8000);
+  } catch (err) { plugsMsg(`Couldn't save the plugs: ${err}`, true); }
+  finally { btn.disabled = false; }
+});
+document.addEventListener('click', e => { if (e.target.closest('[data-open-plugs]')) openPlugs(); });
 
-document.querySelectorAll('#granularity button').forEach(b => b.onclick = () => { GRAN = b.dataset.g; renderCostChart(); });
-$('#range').onchange = e => { RANGE[GRAN] = +e.target.value; renderCostChart(); };
+// ---------------------------------------------------------------- tabs, loading
+const RENDER = {overview: renderOverview, heating: renderHeating, bill: renderBill};
+function renderTab(tab, force) {
+  if (!DATA) return;
+  if (force || !DRAWN[tab]) { RENDER[tab](); DRAWN[tab] = true; }
+  document.querySelectorAll(`#${tab} .js-plotly-plot`).forEach(el => Plotly.Plots.resize(el));
+}
+function showTab() {
+  const t = (location.hash || '#overview').slice(1);
+  TAB = RENDER[t] ? t : 'overview';
+  for (const k of Object.keys(RENDER)) {
+    $('#' + k).hidden = k !== TAB;
+    $('#t-' + k).setAttribute('aria-selected', String(k === TAB));
+  }
+  renderTab(TAB);
+}
+addEventListener('hashchange', showTab);
+seg('#periods', d => { PERIOD = d.p; });
+seg('#ranges', d => { RANGE = d.r; });
+seg('#yoy-what', d => { YOY_WHAT = d.k; });
+seg('#yoy-weather', d => { YOY_W = d.w; });
+seg('#granularity', d => { GRAN = d.g; });
+seg('#heatGran', d => { HEAT_GRAN = d.g; });
+seg('#elecGran', d => { ELEC_GRAN = d.g; });
+$('#range').onchange = e => { RANGE_N[GRAN] = +e.target.value; renderCostChart(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (DATA) { setupCategories(); for (const k in DRAWN) delete DRAWN[k]; renderTab(TAB); } });
 
+function showList(el, items) {
+  el.hidden = !items.length;
+  el.querySelector('ul').innerHTML = items.map(t => `<li>${esc(t)}</li>`).join('');
+}
 async function load() {
   const d = await (await fetch('api/dashboard')).json();
-  $('#subtitle').textContent = d.switch_date ? `Gas boiler until ${d.switch_date}, air-to-air after` : 'Gas boiler vs air-to-air';
-  $('#warnings').innerHTML = d.warnings.length ? `<div class="card warn"><ul style="margin:0;padding-left:18px">${d.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
-  renderCards(d);
-  DATA = d;
-  renderCostChart();
-  renderHeat();
-  renderElec();
-  renderMonthly(d);
-  renderSources(d);
-  renderMethod(d);
+  DATA = d; BILL = d.bill;
+  setupCategories();
+  $('#subtitle').textContent = 'Electricity, gas and heating from your OVO account and Home Assistant' +
+    (d.switch_date ? ` · gas boiler until ${fmtDs(d.switch_date)} ${d.switch_date.slice(0, 4)}, air-to-air after` : '');
+  const errs = (d.sync_log || []).filter((l, i, a) => !l.ok && a.findIndex(x => x.source === l.source) === i).map(l => `${l.source}: ${l.message}`);
+  showList($('#errors'), errs);
+  showList($('#warnings'), d.warnings || []);
+  const last = BILL.last_day, ok = (d.sync_log || []).find(l => l.ok);
+  $('#footer').textContent = `Latest full day of meter data: ${last ? fmtDs(last) + ' ' + last.slice(0, 4) : 'none yet'} · last successful sync ${ok ? ok.ts.replace('T', ' ').slice(0, 16) + ' UTC' : 'not yet'}` +
+    (d.projection?.prices ? ` · today's prices ${num(d.projection.prices.electricity * 100, 2)}p/kWh electricity, ${num(d.projection.prices.gas * 100, 2)}p/kWh gas` : '');
+  for (const k in DRAWN) delete DRAWN[k];
+  showTab();
 }
-
 $('#syncBtn').onclick = async e => {
-  e.target.disabled = true; e.target.textContent = 'Syncing…';
-  try { await fetch('api/sync', {method: 'POST'}); await load(); }
-  finally { e.target.disabled = false; e.target.textContent = 'Sync now'; }
+  const b = e.currentTarget; b.disabled = true; b.textContent = 'Syncing…';
+  try { await fetch('api/sync', {method: 'POST'}); await load(); toast('Synced'); }
+  finally { b.disabled = false; b.textContent = 'Sync now'; }
 };
 $('#importForm').onsubmit = async e => {
   e.preventDefault();
@@ -488,7 +1059,7 @@ $('#importForm').onsubmit = async e => {
   $('#importMsg').textContent = r.message; $('#importMsg').className = r.ok ? 'ok' : 'err';
   if (r.ok) load();
 };
-load();
+load().catch(err => { $('#headline').textContent = "Couldn't load the dashboard"; $('#explain').textContent = String(err); });
 </script>
 </body>
 </html>

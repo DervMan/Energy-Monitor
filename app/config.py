@@ -16,6 +16,9 @@ DEFAULTS: dict = {
     "boiler_efficiency": 0.85,
     "expected_scop": 3.5,                 # used for the "expected" projection before real AC data exists
     "sync_interval_hours": 6,
+    "plug_sync_minutes": 60,              # plugs and the heat pump meter sync more often, for "today so far"
+    "boiler_electric_per_gas_kwh": 0.015, # boiler pump and fan, as a share of the gas burned for heating
+    "plugs": {},                          # seed for the plug editor; once saved there, data/plugs.json wins
     "backfill_from": None,                # defaults to 15 months before today
     "gas": {
         "keep_supply": True,              # false = gas supply capped after switch (standing charge saved)
@@ -25,7 +28,7 @@ DEFAULTS: dict = {
     "source_priority": {
         "electricity": ["ovo", "csv", "ha"],
         "gas": ["ovo", "csv", "ha"],
-        "ac": ["ha", "csv"],
+        "ac": ["clamp", "ha", "csv"],   # clamp = the heat pump meter set in the plug editor
         "ac_cooling": ["ha", "csv"],
         "hot_water": ["ha", "csv"],
         "solar": ["ha", "csv"],
@@ -106,4 +109,12 @@ def load(path: str | None = None) -> dict:
         "ha_token": os.environ.get("HA_TOKEN"),
     }
     cfg["db_path"] = os.environ.get("DB_PATH", "/data/tracker.db")
+    # The switch-on date can also be set from the plug editor (Heat pump section).
+    try:
+        from . import plugs
+        sd = plugs.load(cfg)["heating"]["switch_date"]
+        if sd:
+            cfg["heating_switch_date"] = _as_date(sd)
+    except Exception:   # a bad plugs.json shouldn't stop the heating maths; the editor reports it
+        pass
     return cfg

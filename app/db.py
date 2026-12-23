@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS weather(
 CREATE TABLE IF NOT EXISTS sync_log(
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, source TEXT, ok INTEGER, message TEXT);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+-- Hourly Home Assistant statistics for plugs and the heat pump meter.
+-- ts = UTC epoch of the hour start; value is kWh (energy), mean W (power), mean % (percent).
+CREATE TABLE IF NOT EXISTS hourly(stat TEXT, ts INTEGER, value REAL, PRIMARY KEY(stat, ts));
+CREATE TABLE IF NOT EXISTS stat_meta(stat TEXT PRIMARY KEY, kind TEXT, unit TEXT);
 """
 
 
@@ -72,6 +76,27 @@ class DB:
     def get_kv(self, key, default=None):
         rows = self._exec("SELECT value FROM kv WHERE key=?", (key,))
         return rows[0][0] if rows else default
+
+    def upsert_hourly(self, stat: str, kind: str, unit: str, rows):
+        """rows: (stat, ts, value)"""
+        self._exec("INSERT OR REPLACE INTO stat_meta VALUES (?,?,?)", (stat, kind, unit))
+        return self._many("INSERT OR REPLACE INTO hourly VALUES (?,?,?)", rows)
+
+    def last_hourly_ts(self, stat: str):
+        rows = self._exec("SELECT MAX(ts) FROM hourly WHERE stat=?", (stat,))
+        return rows[0][0] if rows else None
+
+    def hourly(self, stats: list[str] | None = None):
+        """[(stat, ts, value)] for the given stats (all if None)."""
+        if stats is None:
+            return self._exec("SELECT stat, ts, value FROM hourly")
+        if not stats:
+            return []
+        q = ",".join("?" * len(stats))
+        return self._exec(f"SELECT stat, ts, value FROM hourly WHERE stat IN ({q})", tuple(stats))
+
+    def stat_kinds(self) -> dict:
+        return dict(self._exec("SELECT stat, kind FROM stat_meta"))
 
     # ---- reads
     def readings(self) -> dict:

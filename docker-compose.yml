@@ -1,10 +1,10 @@
 services:
-  heating-tracker:
+  energy-monitor:
     build: .
-    container_name: heating-tracker
+    container_name: energy-monitor
     restart: unless-stopped
     ports:
-      - "8099:8080"
+      - "${PORT:-8099}:8080"
     env_file: .env
     volumes:
       - ./config:/config:ro

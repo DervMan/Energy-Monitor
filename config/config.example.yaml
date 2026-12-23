@@ -1,7 +1,7 @@
 # Copy to config/config.yaml and edit. Changes are picked up on the next sync (no restart needed).
 
 # First day the air-to-air system heats the house. Everything before is the "gas era".
-heating_switch_date: 2026-12-01
+heating_switch_date: 2027-01-11   # can also be set in Edit plugs > Heat pump, which takes priority
 
 # Used to fetch outdoor temperatures (Open-Meteo). A rough location is fine.
 location:
@@ -21,6 +21,25 @@ gas:
   keep_supply: false
   hot_water_electric_factor: 0.85   # electric kWh per gas kWh of hot water replaced (~boiler efficiency)
   # non_heating_kwh_per_day: 6      # gas used for hot water + cooking. Leave unset to estimate from summer data.
+
+boiler_electric_per_gas_kwh: 0.015   # boiler pump and fan, as a share of the gas burned for heating
+plug_sync_minutes: 60                # plugs and the heat pump meter; everything else every sync_interval_hours
+
+# Monitored plugs. Easiest to set up from the dashboard (Edit plugs), which saves data/plugs.json
+# and then takes priority over this section. Same shape as plugs.json:
+# plugs:
+#   groups:
+#     - name: Home lab
+#       devices:
+#         - { id: sensor.garage_unifi_ups_real_power, name: Garage comms cab, multiplier: 1.08 }
+#         - { id: sensor.qnap_plug_current_power, name: QNAP, inside: Den (entire office) }
+#     - name: Home working
+#       devices:
+#         - { id: sensor.den_entire_office_plug_current_consumption, name: Den (entire office) }
+#   heating:
+#     switch_date: 2027-01-11
+#     devices:
+#       - { id: sensor.heat_pump_shelly_energy, name: Heat pump }
 
 ovo:
   enabled: true
