@@ -95,11 +95,14 @@ async def sync(cfg: dict, db, start: date) -> str:
     token = cfg["secrets"]["ha_token"]
     state = plug_store.load(cfg)
     devices = plug_store.all_devices(state)
-    if not devices:
+    lv = cfg.get("live") or {}
+    live_ids = {lv.get(k) for k in ("grid_power", "heat_pump_power", "solar_power", "battery_power") if lv.get(k)}
+    if not devices and not live_ids:
         return "skipped: no plugs set up"
     if not token:
         return "skipped: HA_TOKEN not set"
-    ids = sorted({d["id"] for d in devices})
+    # Live sensors are stored hourly too, so the device panels can show their last 24 hours.
+    ids = sorted({d["id"] for d in devices} | live_ids)
     now = int(datetime.now(timezone.utc).timestamp()) // 3600 * 3600
     backfill = int(datetime.combine(start, datetime.min.time(), timezone.utc).timestamp())
     problems, rows_total = [], 0

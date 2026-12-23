@@ -13,6 +13,7 @@ from pathlib import Path
 from aiohttp import web
 
 from . import analysis, bill, config
+from . import history
 from .live import Live
 from . import plugs as plug_store
 from .db import DB
@@ -213,6 +214,17 @@ async def export_csv(request):
     w.writerows(rows)
     return web.Response(text=buf.getvalue(), content_type="text/csv",
                         headers={"Content-Disposition": "attachment; filename=heating-daily.csv"})
+
+
+@routes.get("/api/history")
+async def device_history(request):
+    t: Tracker = request.app["tracker"]
+    item = request.query.get("item", "")
+    try:
+        data = await asyncio.to_thread(history.build, t.cfg, t.db, item, (t.live_prices() or {}).get("import") or 0.0)
+    except KeyError:
+        return web.json_response({"message": "Unknown device"}, status=404)
+    return web.json_response(data)
 
 
 @routes.get("/api/live")
