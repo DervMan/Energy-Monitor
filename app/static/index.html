@@ -235,19 +235,19 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
     <div class="sub" id="costTotals" style="margin-top:6px"></div>
   </div>
   <div class="card">
-    <h2>What a day costs to heat</h2>
+    <h2>What a day costs to heat or cool</h2>
     <p class="sub" id="dayCostSub"></p>
     <div class="legend"><span style="--sw:var(--gas)">Gas boiler</span><span style="--sw:var(--ac)">Heat pump</span></div>
     <div class="plot" id="dayCost" style="min-height:240px"></div>
     <div class="calc-row">
-      <label for="calcT" class="sub" style="font-size:15px">Try a day at</label>
-      <input type="range" id="calcT" min="-5" max="15" step="1" value="5" aria-describedby="calcNote">
-      <span class="t" id="calcTv">5°C</span>
+      <label for="calcT" class="sub" style="font-size:15px">Try a day with a high of</label>
+      <input type="range" id="calcT" min="-5" max="30" step="1" value="8" aria-describedby="calcNote">
+      <span><span class="t" id="calcTv">8°C</span> <span class="sub" id="calcAvg"></span></span>
     </div>
     <div class="calc">
-      <div class="tile"><div class="label">Gas boiler</div><div class="v" id="calcG">–</div></div>
+      <div class="tile"><div class="label" id="calcGl">Gas boiler</div><div class="v" id="calcG">–</div></div>
       <div class="tile"><div class="label" id="calcHl">Heat pump</div><div class="v" id="calcH">–</div></div>
-      <div class="tile"><div class="label">Difference</div><div class="v" id="calcD">–</div></div>
+      <div class="tile"><div class="label" id="calcDl">Difference</div><div class="v" id="calcD">–</div></div>
       <div class="tile"><div class="label">A month like that</div><div class="v" id="calcM">–</div></div>
     </div>
     <p class="sub" id="calcNote"></p>
@@ -908,7 +908,7 @@ function renderDayCost() {
   const last = rows.length ? rows[rows.length - 1].d : null;
   const from = last ? S(addDays(D(last), -365)) : '';
   const measured = d.ac_estimate_basis === 'measured';
-  $('#dayCostSub').textContent = `Average heating cost per day in each temperature band over the last 12 months, at today's prices. ` +
+  $('#dayCostSub').textContent = `Average heating cost per day by the day's average temperature over the last 12 months, at today's prices. ` +
     `Gas is from your real gas-era days${d.since_switch ? ' (and estimated for heat pump days)' : ''}; the heat pump is ${measured ? 'from its measured efficiency' : `expected at SCOP ${d.settings.expected_scop} until it has a few weeks of real data`}.`;
   const sums = BANDS.map(() => ({g: 0, h: 0, n: 0}));
   for (const r of rows) {
@@ -934,37 +934,63 @@ function renderDayCost() {
   const sl = $('#calcT');
   if (!sl.dataset.init) {
     const recent = (BILL.days || []).filter(x => x.temp != null).slice(-1)[0];
-    if (recent) sl.value = Math.max(-5, Math.min(15, Math.round(recent.temp)));
+    if (recent) sl.value = Math.max(-5, Math.min(30, Math.round(recent.temp + offsetFor(recent.temp + 4))));
     sl.dataset.init = '1';
     sl.addEventListener('input', updateCalc);
   }
   updateCalc();
 }
+// The slider is the day's high, because that's how people talk about hot days; the maths needs the
+// day's average, so convert with the typical gap between the two for your location.
+function offsetFor(high) {
+  const o = DATA.weather_offsets || {}, cold = o.cold ?? 3.5, warm = o.warm ?? 5.5;
+  if (high <= 15) return cold;
+  if (high >= 20) return warm;
+  return cold + (warm - cold) * (high - 15) / 5;
+}
+function setTiles(vals) {
+  for (const [id, label, value, cls] of vals) {
+    $(id + 'l') && label != null && ($(id + 'l').textContent = label);
+    $(id).textContent = value;
+    $(id).className = 'v ' + (cls || '');
+  }
+}
 function updateCalc() {
-  const d = DATA, t = +$('#calcT').value, base = d.settings.hdd_base_c, hdd = Math.max(0, base - t);
-  const pr = d.projection?.prices || {}, eff = d.settings.boiler_efficiency, scop = d.settings.expected_scop;
-  const gasFit = d.models?.gas, acFit = d.models?.ac;
-  $('#calcTv').textContent = `${t}°C`;
+  const d = DATA, high = +$('#calcT').value, avg = high - offsetFor(high);
+  const base = d.settings.hdd_base_c, coolT = d.settings.cooling_threshold_c;
+  const pr = d.projection?.prices || {}, eff = d.settings.boiler_efficiency, scop = d.settings.expected_scop, seer = d.settings.expected_seer || 4.5;
+  const gasFit = d.models?.gas, acFit = d.models?.ac, coolFit = d.models?.ac_cool;
+  $('#calcTv').textContent = `${high}°C`;
+  $('#calcAvg').textContent = `average about ${Math.round(avg)}°C`;
   if (!gasFit || pr.gas == null || pr.electricity == null) {
-    ['#calcG', '#calcH', '#calcD', '#calcM'].forEach(id => $(id).textContent = '–');
+    setTiles([['#calcG', 'Gas boiler', '–'], ['#calcH', 'Heat pump', '–'], ['#calcD', 'Difference', '–'], ['#calcM', null, '–']]);
     $('#calcNote').textContent = 'Needs a few weeks of gas and weather history first.';
     return;
   }
-  const measured = d.ac_estimate_basis === 'measured' && acFit;
-  const g = gasFit.b * hdd * pr.gas;
-  const h = (measured ? (hdd > 0 ? Math.max(0, acFit.a) + acFit.b * hdd : 0) : gasFit.b * eff * hdd / scop) * pr.electricity;
-  const diff = h - g;
-  $('#calcG').textContent = gbp(g);
-  $('#calcH').textContent = gbp(h);
-  $('#calcHl').textContent = measured ? 'Heat pump' : 'Heat pump (expected)';
-  const de = $('#calcD');
-  de.textContent = Math.abs(diff) < 0.005 ? '£0.00' : sgbp(diff);
-  de.className = 'v ' + (diff < -0.004 ? 'good' : diff > 0.004 ? 'bad' : '');
-  $('#calcM').textContent = Math.abs(diff) < 0.005 ? 'no difference' : `${diff < 0 ? 'saves' : 'costs'} ${gbp0(Math.abs(diff) * 30)}`;
-  $('#calcNote').textContent = hdd === 0
-    ? `At ${t}°C or warmer the house doesn't need heating, so neither system costs anything.`
-    : `Heating only, at today's ${num(pr.gas * 100, 2)}p gas and ${num(pr.electricity * 100, 2)}p electricity. ` +
-      (measured ? 'The heat pump figure uses its measured efficiency.' : `The heat pump figure assumes SCOP ${scop} until there's real data from it.`);
+  const heatPerDeg = gasFit.b * eff;   // kWh of heat the house loses per degree, from the gas years
+  const prices = `today's ${num(pr.gas * 100, 2)}p gas and ${num(pr.electricity * 100, 2)}p electricity`;
+  if (avg < base) {   // heating
+    const hdd = base - avg, measured = d.ac_estimate_basis === 'measured' && acFit;
+    const g = gasFit.b * hdd * pr.gas;
+    const h = (measured ? Math.max(0, acFit.a) + acFit.b * hdd : heatPerDeg * hdd / scop) * pr.electricity;
+    const diff = h - g;
+    setTiles([['#calcG', 'Gas boiler', gbp(g)], ['#calcH', measured ? 'Heat pump' : 'Heat pump (expected)', gbp(h)],
+      ['#calcD', 'Difference', Math.abs(diff) < 0.005 ? '£0.00' : sgbp(diff), diff < -0.004 ? 'good' : diff > 0.004 ? 'bad' : ''],
+      ['#calcM', null, Math.abs(diff) < 0.005 ? 'no difference' : `${diff < 0 ? 'saves' : 'costs'} ${gbp0(Math.abs(diff) * 30)}`]]);
+    $('#calcNote').textContent = `Heating, at ${prices}. ` + (measured ? 'The heat pump figure uses its measured efficiency.' : `The heat pump figure assumes SCOP ${scop} until there's real data from it.`);
+  } else if (avg <= coolT) {   // comfortable: neither
+    setTiles([['#calcG', 'Gas boiler', '£0.00'], ['#calcH', 'Heat pump', '£0.00'], ['#calcD', 'Difference', 'none'], ['#calcM', null, 'nothing to pay']]);
+    $('#calcNote').textContent = `A comfortable day: an average of about ${Math.round(avg)}°C needs neither heating nor cooling.`;
+  } else {   // cooling: only the heat pump can do this
+    const cdd = avg - coolT, measured = !!coolFit && coolFit.b > 0;
+    const kwhDay = measured ? Math.max(0, coolFit.a + coolFit.b * cdd) : heatPerDeg * cdd / seer;
+    const c = kwhDay * pr.electricity;
+    setTiles([['#calcG', 'Gas boiler', "Can't cool"], ['#calcH', measured ? 'Cooling with the heat pump' : 'Cooling (estimated)', gbp(c)],
+      ['#calcD', 'Electricity', `${num(kwhDay, 1)} kWh`], ['#calcM', null, `about ${gbp0(c * 30)} to keep cool`]]);
+    $('#calcNote').textContent = measured
+      ? `Cooling, at today's ${num(pr.electricity * 100, 2)}p electricity, from your measured cooling days.`
+      : `Cooling, at today's ${num(pr.electricity * 100, 2)}p electricity. This is a rough estimate until the heat pump has cooled on a few warm days: it assumes the whole house is kept cool and a cooling efficiency (SEER) of ${seer}. Cooling just a room or two costs less.`;
+  }
 }
 function renderMaths() {
   if (!$('#maths').open) return;

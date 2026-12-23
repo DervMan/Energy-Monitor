@@ -116,6 +116,11 @@ class DB:
     def weather(self) -> dict:
         return {d: t for d, t in self._exec("SELECT date, temp_mean FROM weather") if t is not None}
 
+    def weather_highs(self) -> dict:
+        """{date: (temp_mean, temp_max)} for days that have both."""
+        return {d: (m, x) for d, m, x in self._exec("SELECT date, temp_mean, temp_max FROM weather")
+                if m is not None and x is not None}
+
     def source_summary(self):
         return [
             {"source": s, "metric": m, "days": n, "first": a, "last": b}

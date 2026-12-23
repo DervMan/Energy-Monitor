@@ -14,7 +14,8 @@ DEFAULTS: dict = {
     "hdd_base_c": 15.5,                   # UK standard base temperature for heating degree days
     "cooling_threshold_c": 18.0,          # without a cooling sensor, AC use on days warmer than this counts as cooling
     "boiler_efficiency": 0.85,
-    "expected_scop": 3.5,                 # used for the "expected" projection before real AC data exists
+    "expected_scop": 3.5,
+    "expected_seer": 4.5,                 # cooling efficiency, used for the cooling estimate before real cooling data exists                 # used for the "expected" projection before real AC data exists
     "sync_interval_hours": 6,
     "plug_sync_minutes": 60,              # plugs and the heat pump meter sync more often, for "today so far"
     "boiler_electric_per_gas_kwh": 0.015, # boiler pump and fan, as a share of the gas burned for heating

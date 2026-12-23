@@ -12,6 +12,7 @@ location:
 backfill_from: 2025-01-01
 
 expected_scop: 3.5          # Panasonic's rated SCOP is higher; 3–4 is typical in real UK use
+expected_seer: 4.5         # cooling efficiency; only used for the cooling estimate until there are real cooling days
 boiler_efficiency: 0.85     # older combi ~0.80, modern condensing ~0.88
 hdd_base_c: 15.5
 

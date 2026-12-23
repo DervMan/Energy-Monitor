@@ -212,6 +212,19 @@ def build(cfg: dict, db, today: date | None = None) -> dict:
            if r["ac"] is not None and r["hdd"] is not None and (r["temp"] is None or r["temp"] <= cool_t)]
     ac_fit = ols([p[0] for p in pts], [p[1] for p in pts])
 
+    # ---------- cooling: AC electricity on warm days against cooling degrees (mean above the threshold)
+    pts = [(r["temp"] - cool_t, r["ac_cool"]) for r in ac_days
+           if r["ac"] is not None and r["temp"] is not None and r["temp"] > cool_t and r["ac_cool"] > 0]
+    cool_fit = ols([p[0] for p in pts], [p[1] for p in pts])
+
+    # ---------- how much warmer the afternoon peak is than the day's average, for the calculator
+    def _median(v):
+        v = sorted(v)
+        return v[len(v) // 2] if v else None
+    highs = [(m, x) for ds, (m, x) in db.weather_highs().items() if ds >= (today - timedelta(days=730)).isoformat()]
+    weather_offsets = {"cold": _median([x - m for m, x in highs if x < 15]),
+                       "warm": _median([x - m for m, x in highs if x >= 20])}
+
     # ---------- reference weather year: the 12 months before the switch, else the last 12 months
     def hdd_window(start, end):
         vals = [max(0.0, base_t - t) for ds, t in weather.items() if start.isoformat() <= ds < end.isoformat()]
@@ -441,12 +454,14 @@ def build(cfg: dict, db, today: date | None = None) -> dict:
         "switch_date": cfg["heating_switch_date"].isoformat() if cfg["heating_switch_date"] else None,
         "settings": {"hdd_base_c": base_t, "boiler_efficiency": eff, "expected_scop": scop,
                      "keep_gas_supply": keep_gas, "cooling_threshold_c": cool_t,
+                     "expected_seer": float(cfg.get("expected_seer", 4.5)),
                      "hot_water_electric_factor": hw_factor},
         "models": {
             "gas": gas_fit, "electricity_gas_era": elec_fit, "ac": ac_fit,
             "non_heating_gas_kwh_per_day": rnd(non_heat_gas),
             "gas_heat_kwh_per_hdd": rnd(gas_fit["b"] * eff, 3) if gas_fit else None,
             "ac_kwh_per_hdd": rnd(ac_fit["b"], 3) if ac_fit else None,
+            "ac_cool": cool_fit,
         },
         "electricity_baseline": ({k: (rnd(v, 3) if isinstance(v, float) else v) for k, v in elec_base.items()}
                                  if elec_base else None),
@@ -458,6 +473,7 @@ def build(cfg: dict, db, today: date | None = None) -> dict:
         "scatter": scatter,
         "daily_costs": series,
         "ac_estimate_basis": "measured" if (ac_fit and ac_fit["b"] > 0) else "expected_scop",
+        "weather_offsets": {k: rnd(v, 1) for k, v in weather_offsets.items()},
         "warnings": warnings,
         "_days": days,   # per-day rows for the bill breakdown; removed before the response is sent
     }
