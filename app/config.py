@@ -31,6 +31,10 @@ DEFAULTS: dict = {
         "battery_soc": None,              # battery charge, %
         "light_sensor": None,             # outdoor light level (lux), e.g. a garden plant sensor near the panels
         "outdoor_temp_sensor": None,      # outdoor temperature (°C) to show on the Live tab; the forecast is used if unset
+        "grid_current": None,             # amps on the grid clamp; found automatically next to grid_power if unset
+        "heat_pump_current": None,        # amps on the heat pump clamp; found automatically if unset
+        "voltage": None,                  # mains voltage; found automatically next to grid_power if unset (else 240 V)
+        "clamp_rating_a": 50,             # shown against the house current on the Live tab
     },                          # seed for the plug editor; once saved there, data/plugs.json wins
     "backfill_from": None,                # defaults to 15 months before today
     "gas": {

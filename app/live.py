@@ -67,6 +67,16 @@ class Live:
         self._ids: tuple = ()
 
     # ---------------------------------------------------------------- setup
+    @staticmethod
+    def _sibling(eid, new_suffix):
+        """sensor.x_power -> sensor.x_current, sensor.x_current_consumption -> sensor.x_current, etc."""
+        if not eid:
+            return None
+        for suf in ("_current_consumption", "_current_power", "_real_power", "_power"):
+            if eid.endswith(suf):
+                return eid[: -len(suf)] + new_suffix
+        return None
+
     def setup(self) -> dict:
         """Which entities feed which part of the picture, from config.yaml and the plug editor."""
         lv = self.cfg.get("live") or {}
@@ -87,14 +97,19 @@ class Live:
             "soc": lv.get("battery_soc"),
             "light": lv.get("light_sensor"),
             "outtemp": lv.get("outdoor_temp_sensor"),
+            "grid_a": lv.get("grid_current") or self._sibling(lv.get("grid_power"), "_current"),
+            "hp_a": lv.get("heat_pump_current") or self._sibling(hp, "_current"),
+            "volts": lv.get("voltage") or self._sibling(lv.get("grid_power"), "_voltage") or self._sibling(hp, "_voltage"),
+            "clamp_a": lv.get("clamp_rating_a") or 50,
             "heat_pump": hp,
             "hp_outside": bool(lv.get("heat_pump_outside_grid_clamp")),
             "groups": [{"key": g["key"], "name": g["name"], "devices": g["devices"]} for g in state["groups"]],
         }
 
     def entity_ids(self, s: dict) -> tuple:
-        ids = {s[k] for k in ("grid", "solar", "battery", "soc", "heat_pump", "light", "outtemp") if s[k]}
+        ids = {s[k] for k in ("grid", "solar", "battery", "soc", "heat_pump", "light", "outtemp", "grid_a", "hp_a", "volts") if s[k]}
         ids |= {d["id"] for g in s["groups"] for d in g["devices"]}
+        ids |= {self._sibling(d["id"], "_current") for g in s["groups"] for d in g["devices"]} - {None}
         return tuple(sorted(ids))
 
     def start(self):
@@ -232,9 +247,34 @@ class Live:
             house = measured
             partial = True
         rest = max(0.0, house - measured) if not partial else None
+
+        # Current: measured where a current sensor exists, otherwise watts ÷ volts (marked as estimated).
+        volts = num(s["volts"]) or 240.0
+
+        def amps(eid, watts):
+            a = num(eid) if eid else None
+            if a is not None and self.units.get(eid, "A") in ("A", None):
+                return {"a": round(a, 2), "est": False}
+            if a is not None and self.units.get(eid) == "mA":
+                return {"a": round(a / 1000, 3), "est": False}
+            return None if watts is None else {"a": round(abs(watts) / volts, 2), "est": True}
+        dev_amps = {}
+        for g in s["groups"]:
+            for d in g["devices"]:
+                if d["name"] in devices:
+                    if children.get(d["name"]):
+                        # its own reading includes the plugs behind it, so estimate from its net watts
+                        dev_amps[d["name"]] = {"a": round(devices[d["name"]] / volts, 2), "est": True}
+                    else:
+                        dev_amps[d["name"]] = amps(self._sibling(d["id"], "_current"), raw[d["name"]])
+        current = {"grid": amps(s["grid_a"], grid) if grid is not None else None,
+                   "heat_pump": amps(s["hp_a"], hp) if hp is not None else None,
+                   "house": None, "devices": dev_amps, "volts": round(volts, 1), "clamp": s["clamp_a"]}
+        if current["grid"] is not None:
+            current["house"] = current["grid"] if not (solar or batt) else {"a": round(house / volts, 2), "est": True}
         return {"grid": grid, "solar": solar, "battery": batt, "soc": soc, "light": light, "outtemp": outtemp, "heat_pump": hp, "groups": groups,
                 "devices": devices, "house": round(house, 1), "rest": None if rest is None else round(rest, 1),
-                "partial": partial}
+                "partial": partial, "current": current}
 
     def _fetch_weather(self):
         loc = self.cfg.get("location") or {}

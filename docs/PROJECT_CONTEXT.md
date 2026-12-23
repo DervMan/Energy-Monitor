@@ -62,6 +62,8 @@ live:
   # heat_pump_outside_grid_clamp: true   # set if the heat pump's supply splits off before the grid clamp
   light_sensor: sensor.plant_sensor_db64_illuminance     # garden lux, near where the panels will go
   # outdoor_temp_sensor: sensor.plant_sensor_db64_temperature   # in direct sun, so swap for a shaded sensor if you get one
+  # grid_current / heat_pump_current / voltage: found automatically next to the power sensors; set them only if named differently
+  # clamp_rating_a: 50
   # solar_power / battery_power / battery_soc: add when the solar and battery arrive
 ```
 
@@ -70,7 +72,7 @@ live:
 ## The dashboard (tabs)
 
 - **Overview:** **Today** (so far, against yesterday up to the same time, from the clamps and plugs; electricity only while gas heats the house), last month against the month before, "This month so far", "Last 30 days"; four KPI cards with sparklines; **"Where the extra money went"** (plain-English sentence, a bar split by cause, and lines that add up exactly); **timeline** of heating and the home lab with a temperature colour strip, with ranges **Today** (hourly, yesterday dotted) · 7 days · 30 days · 12 months; plugs today so far.
-- **Live:** status and prices; **weather panel** (current conditions from Open-Meteo, your own outdoor temperature sensor if set, and "sunshine in the garden" from the lux sensor); animated **flow diagram** (Solar, Grid, Battery to House to heat pump, plug groups and the rest), with a **By group / By device** switch; gauges plus "costing right now" (p/h); **Every device right now** tiles (tap one for its **last 24 hours**: hourly bars, today, yesterday, average, busiest hour; full screen on phones); rolling chart (5 minutes, 15 minutes, an hour); today so far.
+- **Live:** status and prices; **weather panel** (current conditions from Open-Meteo, your own outdoor temperature sensor if set, and "sunshine in the garden" from the lux sensor); **amps** alongside watts (measured from `…_current` sensors next to each power sensor, else estimated as W ÷ V and marked ≈; house current shown against the 50 A clamp); animated **flow diagram** (Solar, Grid, Battery to House to heat pump, plug groups and the rest), with a **By group / By device** switch; gauges plus "costing right now" (p/h); **Every device right now** tiles (tap one for its **last 24 hours**: hourly bars, today, yesterday, average, busiest hour; full screen on phones); rolling chart (5 minutes, 15 minutes, an hour); today so far.
 - **Heating:** projection cards (typical year gas against all-electric, saving, since switching, COP, electricity baseline, hot water); **This year against last year** (each month on the same dates a year earlier, "Same weather" / "As billed", heating or whole bill, running difference); **What a day costs to heat or cool** (bars by temperature band, plus a calculator slider by the **day's high**, −5 to 30°C: heating gas against heat pump, a comfortable zone, and cooling, which gas can't do); heating cost by month; monthly detail; the degree-day maths charts tucked into a collapsed "The maths behind it".
 - **Bill and plugs:** cost by month or day (stacked by category); monitored plugs table (average draw counts only days with readings); plug notes; data sources, CSV import, sync log, method notes.
 

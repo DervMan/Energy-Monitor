@@ -1297,6 +1297,8 @@ function renderBill() { safe(renderHist, 'hist'); safe(renderDevices, 'devices')
 let LIVE_ES = null, LIVE = null, LIVE_WIN = 300, LIVE_SHAPE = '', LIVE_PEAK = {}, FLOW_MODE = 'group';
 const fmtW = v => v == null ? '–' : Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(2) + ' kW' : Math.round(Math.abs(v)) + ' W';
 const svgEsc = esc;
+const fmtA = c => c == null ? '' : `${c.est ? '≈' : ''}${c.a.toFixed(c.a < 10 ? 2 : 1)} A`;
+const wa = (w, c) => w == null ? '–' : fmtW(w) + (c ? ` · ${fmtA(c)}` : '');
 
 function liveNodes(L) {
   const c = L.configured, now = L.now;
@@ -1466,20 +1468,23 @@ function applyLive(L) {
   buildFlow(L);
   if (!$('#gv-house')) buildGauges(L);
   setText('fv-solar', fmtW(n.solar));
-  setText('fv-grid', n.grid == null ? '–' : n.grid >= 0 ? `Importing ${fmtW(n.grid)}` : `Exporting ${fmtW(n.grid)}`);
+  const C = n.current || {devices: {}};
+  setText('fv-grid', n.grid == null ? '–' : `${n.grid >= 0 ? 'Importing' : 'Exporting'} ${fmtW(n.grid)}${C.grid ? ` · ${fmtA(C.grid)}` : ''}`);
   setText('fv-battery', n.battery == null ? (n.soc != null ? `${Math.round(n.soc)}%` : '–') : `${n.battery >= 0 ? 'Charging' : 'Using'} ${fmtW(n.battery)}${n.soc != null ? ` · ${Math.round(n.soc)}%` : ''}`);
   setText('fv-house', fmtW(n.house) + (n.partial ? '+' : ''));
   setText('fv-cost', L.cost_per_hour == null ? (n.partial ? 'measured parts only' : '') : `${L.cost_per_hour >= 0 ? 'costing' : 'earning'} ${Math.abs(L.cost_per_hour * 100).toFixed(1)}p an hour`);
-  setText('fv-heat_pump', fmtW(n.heat_pump));
+  setText('fv-heat_pump', wa(n.heat_pump, C.heat_pump));
   for (const g of L.groups_meta) setText('fv-g:' + g.key, fmtW(n.groups[g.key]));
-  (L.devices_meta || []).forEach((d, i) => { setText('fv-d' + i, fmtW(n.devices[d.name])); setFlow('d' + i, n.devices[d.name]); });
+  (L.devices_meta || []).forEach((d, i) => { setText('fv-d' + i, wa(n.devices[d.name], C.devices[d.name])); setFlow('d' + i, n.devices[d.name]); });
   renderDeviceTiles(L);
   setText('fv-rest', fmtW(n.rest));
   setFlow('solar', n.solar); setFlow('grid', n.grid, (n.grid || 0) < 0); setFlow('battery', n.battery, (n.battery || 0) > 0);
   setFlow('heat_pump', n.heat_pump); setFlow('rest', n.rest);
   for (const g of L.groups_meta) setFlow('g:' + g.key, n.groups[g.key]);
-  setGauge('house', n.house, peak('house', n.house, 3000)); setText('gv-house', fmtW(n.house)); setText('gs-house', `scale 0–${peak('house', n.house, 3000) / 1000} kW`);
-  setGauge('hp', n.heat_pump, peak('hp', n.heat_pump, 2000)); setText('gv-hp', fmtW(n.heat_pump)); setText('gs-hp', n.heat_pump > 30 ? 'running' : 'idle');
+  setGauge('house', n.house, peak('house', n.house, 3000)); setText('gv-house', fmtW(n.house));
+  setText('gs-house', C.house ? `${fmtA(C.house)} of the ${C.clamp} A clamp · ${C.volts} V` : `scale 0–${peak('house', n.house, 3000) / 1000} kW`);
+  setGauge('hp', n.heat_pump, peak('hp', n.heat_pump, 2000)); setText('gv-hp', fmtW(n.heat_pump));
+  setText('gs-hp', `${n.heat_pump > 30 ? 'running' : 'idle'}${C.heat_pump ? ` · ${fmtA(C.heat_pump)}` : ''}`);
   setGauge('solar', n.solar, peak('solar', n.solar, 3000)); setText('gv-solar', fmtW(n.solar)); setText('gs-solar', n.house ? `${Math.min(100, Math.round((n.solar || 0) / n.house * 100))}% of what the house is using` : '');
   setGauge('batt', n.soc ?? 0, 100); setText('gv-batt', n.soc != null ? `${Math.round(n.soc)}%` : fmtW(n.battery)); setText('gs-batt', n.battery == null ? '' : `${n.battery >= 0 ? 'charging' : 'discharging'} ${fmtW(n.battery)}`);
   const ce = $('#gv-cost');
@@ -1501,8 +1506,9 @@ function liveTick(L) {
 function renderDeviceTiles(L) {
   const n = L.now, T = L.today, gname = Object.fromEntries(L.groups_meta.map(g => [g.key, g.name]));
   const tiles = [];
-  if (L.configured.heat_pump) tiles.push({item: 'heat_pump', name: 'Heat pump', group: 'Heating', colour: COLOR.heating_elec || css('--ac'), w: n.heat_pump, kwh: T.kwh.heat_pump});
-  for (const d of L.devices_meta || []) tiles.push({item: 'dev:' + d.name, name: d.name, group: gname[d.group] + (d.inside ? `, behind ${d.inside}` : ''), colour: COLOR[d.group] || css('--g1'), w: n.devices[d.name], kwh: (T.devices || {})[d.name]});
+  const C = n.current || {devices: {}};
+  if (L.configured.heat_pump) tiles.push({item: 'heat_pump', name: 'Heat pump', group: 'Heating', colour: COLOR.heating_elec || css('--ac'), w: n.heat_pump, a: C.heat_pump, kwh: T.kwh.heat_pump});
+  for (const d of L.devices_meta || []) tiles.push({item: 'dev:' + d.name, name: d.name, group: gname[d.group] + (d.inside ? `, behind ${d.inside}` : ''), colour: COLOR[d.group] || css('--g1'), w: n.devices[d.name], a: C.devices[d.name], kwh: (T.devices || {})[d.name]});
   if (n.rest != null) tiles.push({item: 'rest', name: 'Rest of the house', group: 'Everything not on a plug', colour: COLOR.rest, w: n.rest, kwh: T.kwh.rest});
   // Update in place when the set of tiles hasn't changed, so taps and keyboard focus aren't lost each second.
   const shape = tiles.map(t => t.item).join('|');
@@ -1513,12 +1519,13 @@ function renderDeviceTiles(L) {
       const t = tiles[i];
       el.classList.toggle('off', t.w == null || t.w < 1);
       el.querySelector('.w').textContent = t.w == null ? '–' : fmtW(t.w);
-      el.querySelector('.t').textContent = sub(t);
+      el.querySelector('.amps').textContent = fmtA(t.a);
+      el.querySelector('.t:not(.amps)').textContent = sub(t);
     });
     return;
   }
   box.dataset.shape = shape;
-  box.innerHTML = tiles.length ? tiles.map(t => `<button type="button" class="dtile${t.w == null || t.w < 1 ? ' off' : ''}" style="--sw:${t.colour}" data-item="${esc(t.item)}" data-colour="${esc(t.colour)}" aria-label="${esc(t.name)}: last 24 hours"><div class="n">${esc(t.name)}</div><div class="g">${esc(t.group)}</div><div class="w">${t.w == null ? '–' : fmtW(t.w)}</div><div class="t">${t.kwh != null ? `${kwh(t.kwh)} today` : ''}${t.w != null && n.house > 0 && !n.partial ? ` · ${Math.round(t.w / n.house * 100)}% of the house now` : ''}</div><div class="more">Last 24 hours ›</div></button>`).join('')
+  box.innerHTML = tiles.length ? tiles.map(t => `<button type="button" class="dtile${t.w == null || t.w < 1 ? ' off' : ''}" style="--sw:${t.colour}" data-item="${esc(t.item)}" data-colour="${esc(t.colour)}" aria-label="${esc(t.name)}: last 24 hours"><div class="n">${esc(t.name)}</div><div class="g">${esc(t.group)}</div><div class="w">${t.w == null ? '–' : fmtW(t.w)}</div><div class="amps t">${esc(fmtA(t.a))}</div><div class="t">${t.kwh != null ? `${kwh(t.kwh)} today` : ''}${t.w != null && n.house > 0 && !n.partial ? ` · ${Math.round(t.w / n.house * 100)}% of the house now` : ''}</div><div class="more">Last 24 hours ›</div></button>`).join('')
     : '<p class="sub">No live devices yet. Plugs with a power (W) sensor appear here.</p>';
 }
 $('#flowmode').addEventListener('click', e => {
