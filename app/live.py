@@ -82,6 +82,7 @@ class Live:
             "battery": lv.get("battery_power"), "battery_invert": bool(lv.get("battery_invert")),
             "soc": lv.get("battery_soc"),
             "heat_pump": hp,
+            "hp_outside": bool(lv.get("heat_pump_outside_grid_clamp")),
             "groups": [{"key": g["key"], "name": g["name"], "devices": g["devices"]} for g in state["groups"]],
         }
 
@@ -215,6 +216,8 @@ class Live:
         measured = (hp or 0) + sum(groups.values())
         if grid is not None:
             house = max(0.0, grid + (solar or 0) - (batt or 0))
+            if s["hp_outside"]:
+                house += hp or 0   # the heat pump's supply splits off before the grid clamp, so add it back
             partial = False
         else:
             house = measured
@@ -270,6 +273,8 @@ class Live:
         h = dt / 3600 / 1000   # W·s -> kWh
         p = self.prices() or {}
         grid = v["grid"]
+        if grid is not None and self.setup()["hp_outside"]:
+            grid += v["heat_pump"] or 0
         k["house"] += v["house"] * h
         if v["heat_pump"] is not None:
             k["heat_pump"] += v["heat_pump"] * h
@@ -297,6 +302,8 @@ class Live:
         s = self.setup()
         p = self.prices() or {}
         grid = v["grid"]
+        if grid is not None and s["hp_outside"]:
+            grid += v["heat_pump"] or 0
         cost_h = None
         if grid is not None:
             cost_h = (grid * (p.get("import") or 0) if grid >= 0 else grid * (p.get("export") or 0)) / 1000

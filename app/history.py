@@ -67,6 +67,8 @@ def build(cfg: dict, db, item: str, price: float) -> dict:
             if grid is None:
                 return None
             house = grid + (live_kwh("solar_power", ts) or 0) - (live_kwh("battery_power", ts, bool(lv.get("battery_invert"))) or 0)
+            if lv.get("heat_pump_outside_grid_clamp"):
+                house += (kwh_at(hp_dev, ts) or 0) if hp_id else 0
             used = (kwh_at(hp_dev, ts) or 0 if hp_id else 0) + sum(net(d, ts) or 0 for d in top)
             return max(0.0, house - used)
     elif item.startswith("dev:") and item[4:] in by_name:

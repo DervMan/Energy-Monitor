@@ -48,6 +48,7 @@ live:
   grid_power: null          # e.g. sensor.shelly_em_channel_2_power, the clamp on the meter tails (+ import, - export)
   grid_invert: false        # true if it shows exporting while you're importing
   heat_pump_power: null     # e.g. sensor.shelly_em_channel_1_power
+  heat_pump_outside_grid_clamp: false   # true if the heat pump's supply splits off before the grid clamp
   solar_power: null         # inverter PV power, once fitted
   battery_power: null       # + charging, - discharging
   battery_invert: false

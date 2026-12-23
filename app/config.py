@@ -24,6 +24,7 @@ DEFAULTS: dict = {
         "grid_power": None,               # e.g. the Shelly channel clamped on the meter tails: + importing, - exporting
         "grid_invert": False,             # true if your sensor reads the other way round
         "heat_pump_power": None,          # e.g. the Shelly channel on the heat pump
+        "heat_pump_outside_grid_clamp": False,   # true if the heat pump is fed from a split before the grid clamp
         "solar_power": None,              # inverter's PV power
         "battery_power": None,            # + charging, - discharging
         "battery_invert": False,
