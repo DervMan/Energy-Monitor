@@ -1021,17 +1021,18 @@ document.addEventListener('click', e => { if (e.target.closest('[data-open-plugs
 
 // ---------------------------------------------------------------- tabs, loading
 const RENDER = {overview: () => safe(renderOverview, 'explain'), heating: renderHeating, bill: renderBill};
-// Charts re-measure whenever their box changes size, including the first time it gets a real width.
-const sizeWatch = new ResizeObserver(entries => {
-  for (const e of entries) if (e.contentRect.width > 0 && e.target.classList.contains('js-plotly-plot')) Plotly.Plots.resize(e.target);
-});
+// Re-measure the visible tab's charts once the page has settled. Drawing happens while the cards
+// above are still being filled in, so the first measurement can be off; this is what switching
+// tabs and back used to fix by hand.
+function settle(tab) {
+  document.querySelectorAll(`#${tab} .js-plotly-plot`).forEach(el => { if (el.offsetParent) Plotly.Plots.resize(el).catch(() => {}); });
+}
 function renderTab(tab, force) {
   if (!DATA) return;
-  // Wait a frame so the tab is laid out before Plotly measures it.
-  requestAnimationFrame(() => {
-    if (force || !DRAWN[tab]) { RENDER[tab](); DRAWN[tab] = true; }
-    document.querySelectorAll(`#${tab} .js-plotly-plot`).forEach(el => { sizeWatch.observe(el); Plotly.Plots.resize(el); });
-  });
+  if (force || !DRAWN[tab]) { RENDER[tab](); DRAWN[tab] = true; }
+  settle(tab);
+  setTimeout(() => settle(tab), 150);
+  setTimeout(() => settle(tab), 800);
 }
 function showTab() {
   const t = (location.hash || '#overview').slice(1);
