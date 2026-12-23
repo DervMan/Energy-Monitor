@@ -31,6 +31,7 @@
   color-scheme:dark;
 }}
 *{box-sizing:border-box}
+[hidden]{display:none!important}  /* .tab and friends set display, which would otherwise beat the hidden attribute */
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 main{max-width:1180px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right)) 60px max(16px,env(safe-area-inset-left));display:grid;gap:14px}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
@@ -1020,10 +1021,17 @@ document.addEventListener('click', e => { if (e.target.closest('[data-open-plugs
 
 // ---------------------------------------------------------------- tabs, loading
 const RENDER = {overview: () => safe(renderOverview, 'explain'), heating: renderHeating, bill: renderBill};
+// Charts re-measure whenever their box changes size, including the first time it gets a real width.
+const sizeWatch = new ResizeObserver(entries => {
+  for (const e of entries) if (e.contentRect.width > 0 && e.target.classList.contains('js-plotly-plot')) Plotly.Plots.resize(e.target);
+});
 function renderTab(tab, force) {
   if (!DATA) return;
-  if (force || !DRAWN[tab]) { RENDER[tab](); DRAWN[tab] = true; }
-  document.querySelectorAll(`#${tab} .js-plotly-plot`).forEach(el => Plotly.Plots.resize(el));
+  // Wait a frame so the tab is laid out before Plotly measures it.
+  requestAnimationFrame(() => {
+    if (force || !DRAWN[tab]) { RENDER[tab](); DRAWN[tab] = true; }
+    document.querySelectorAll(`#${tab} .js-plotly-plot`).forEach(el => { sizeWatch.observe(el); Plotly.Plots.resize(el); });
+  });
 }
 function showTab() {
   const t = (location.hash || '#overview').slice(1);
