@@ -110,6 +110,13 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
 .msg{font-size:14px}.msg.bad{color:var(--bad)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:14px;z-index:20}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Printing / Save as PDF: keep each card and its chart together on one page, and drop the controls. */
+@media print{
+  body{background:#fff}
+  .card,.notes{break-inside:avoid;page-break-inside:avoid}
+  header .row,.tabs,.seg,select,button.link,#importForm,details{display:none!important}
+  main{padding:0;max-width:none}
+}
 </style>
 </head>
 <body>
