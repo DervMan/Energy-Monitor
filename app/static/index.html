@@ -71,6 +71,15 @@ button.link.danger{color:var(--bad)}
 .legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--sw);margin-right:6px;vertical-align:-1px}
 .legend span.line::before{height:0;border-top:2px var(--dash,solid) var(--sw);background:none;width:16px;vertical-align:3px;border-radius:0}
 .plot{width:100%;min-height:280px}
+.wc-lead{font-size:18px;line-height:1.5;margin:10px 0 4px;max-width:80ch;text-wrap:pretty}
+.wc-lead b{font-weight:650}
+.wc-bar{display:flex;height:40px;border-radius:8px;overflow:hidden;margin:14px 0 6px;gap:2px;background:var(--grid)}
+.wc-bar div{display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:550;color:#fff;white-space:nowrap;overflow:hidden;min-width:3px;padding:0 6px;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.wc-rows{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;align-items:center;margin-top:12px;font-size:14.5px;font-variant-numeric:tabular-nums}
+.wc-rows .sw{width:12px;height:12px;border-radius:3px;background:var(--sw)}
+.wc-rows .v{text-align:right;font-weight:600}
+.wc-rows .note{color:var(--muted);font-size:13px}
+.wc-rows .sep{grid-column:1/-1;border-top:1px solid var(--line);margin:2px 0}
 .plot.tall{min-height:360px}
 .hero{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:8px 0 2px}
 .hero .num{font-size:48px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums lining-nums}
@@ -157,10 +166,12 @@ dialog::backdrop{background:rgba(10,12,11,.5)}
     <p id="explain"></p>
   </div>
   <div class="grid4" id="kpis"></div>
-  <div class="card">
-    <h2>What changed, in £</h2>
-    <p class="sub" id="drivers-sub">Each step is the change in one part of the bill. Usage changes are priced at the earlier period's rates and rate changes have their own step, so the steps add up exactly.</p>
-    <div class="plot" id="waterfall"></div>
+  <div class="card" id="where">
+    <h2 id="wc-title">Where the extra money went</h2>
+    <p class="wc-lead" id="wc-lead"></p>
+    <div class="wc-bar" id="wc-bar" role="img"></div>
+    <div class="wc-rows" id="wc-rows"></div>
+    <p class="sub" id="drivers-sub" style="margin-top:12px"></p>
   </div>
   <div class="card">
     <h2>Heating follows the weather. The home lab doesn't.</h2>
@@ -474,7 +485,7 @@ function renderOverview() {
   if (A.days < A.expected) bits.push(`${A.expected - A.days} days in this period have no meter data yet.`);
   $('#explain').textContent = bits.join(' ');
   safe(() => renderKpis(A, B, P), 'kpis');
-  safe(() => renderWaterfall(A, B, P, dz, diff), 'waterfall');
+  safe(() => renderWhere(A, B, P, dz, diff), 'wc-rows');
   safe(() => renderTimeline(last), 'timeline');
   safe(renderToday, 'today');
 }
@@ -516,24 +527,57 @@ function renderKpis(A, B, P) {
   });
 }
 
-function renderWaterfall(A, B, P, dz, diff) {
-  const steps = CATS.filter(([k]) => k !== 'standing' && (Math.abs(dz[k] || 0) >= 0.005 || A.kwh[k] || B.kwh[k]))
-    .map(([k, l]) => ({label: l, v: dz[k], sub: `${A.kwh[k] - B.kwh[k] >= 0 ? '+' : '−'}${kwh(Math.abs(A.kwh[k] - B.kwh[k]))}`}));
-  steps.push({label: 'Standing charges', v: dz.standing, sub: `${A.days} against ${B.days} days`});
-  if (Math.abs(dz.price) >= 0.005) steps.push({label: 'Rate changes', v: dz.price, sub: 'same usage, new prices'});
+// Where the extra money went (or where the saving came from), in plain English.
+function renderWhere(A, B, P, dz, diff) {
+  const parts = [
+    {key: 'heating', label: 'Heating', colour: COLOR.heating_gas, v: (dz.heating_gas || 0) + (dz.heating_elec || 0),
+      kwh: (A.kwh.heating_gas + A.kwh.heating_elec) - (B.kwh.heating_gas + B.kwh.heating_elec)},
+    {key: 'hot_water', label: 'Hot water and cooking', colour: COLOR.hot_water_gas, v: (dz.hot_water_gas || 0) + (dz.hot_water_elec || 0),
+      kwh: (A.kwh.hot_water_gas + A.kwh.hot_water_elec) - (B.kwh.hot_water_gas + B.kwh.hot_water_elec)},
+    ...GROUPS.map(g => ({key: g.key, label: g.name, colour: COLOR[g.key], v: dz[g.key] || 0, kwh: A.kwh[g.key] - B.kwh[g.key]})),
+    {key: 'rest', label: 'Rest of the house', colour: COLOR.rest, v: dz.rest || 0, kwh: A.kwh.rest - B.kwh.rest},
+    {key: 'standing', label: 'Standing charges', colour: COLOR.standing, v: dz.standing || 0, note: `${A.days} days against ${B.days}`},
+    {key: 'price', label: 'Price changes', colour: css('--c-price'), v: dz.price || 0, note: 'same usage, different rates'},
+  ].filter(p => Math.abs(p.v) >= 0.005);
+  const up = diff >= 0;
+  const main = parts.filter(p => up ? p.v > 0 : p.v < 0).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  const other = parts.filter(p => up ? p.v < 0 : p.v > 0);
+  const mainSum = main.reduce((a, p) => a + Math.abs(p.v), 0);
+  const top = main[0];
+  const dt = A.temp != null && B.temp != null ? A.temp - B.temp : null;
+  const weather = dt == null || Math.abs(dt) < 0.5 ? '' : `, and it was ${Math.abs(dt).toFixed(0)}°C ${dt < 0 ? 'colder' : 'milder'}`;
+  $('#wc-title').textContent = Math.abs(diff) < 1 ? 'What moved' : up ? 'Where the extra money went' : 'Where the saving came from';
+  let lead;
+  if (Math.abs(diff) < 1) lead = `${cap(P.aName)} cost about the same as ${P.bName} (${gbp(A.total)} against ${gbp(B.total)}). Some parts went up and others down.`;
+  else {
+    lead = `${cap(P.aName)} cost <b>${gbp0(Math.abs(diff))} ${up ? 'more' : 'less'}</b> than ${esc(P.bName)}.`;
+    if (top) {
+      const name = top.key === 'heating' ? 'heating' : esc(top.label);
+      const w = top.key === 'heating' ? weather : '';
+      lead += Math.abs(top.v) <= Math.abs(diff) + 0.005
+        ? ` <b>${gbp0(Math.abs(top.v))} of that (${Math.round(Math.abs(top.v) / Math.abs(diff) * 100)}%) was ${name}</b>${w}.`
+        : ` <b>${cap(name)} alone ${up ? 'added' : 'saved'} ${gbp0(Math.abs(top.v))}</b>${w}, partly ${up ? 'offset by savings' : 'cancelled out by rises'} elsewhere.`;
+    }
+  }
+  $('#wc-lead').innerHTML = lead;
+  const bar = $('#wc-bar');
+  bar.hidden = !main.length;
+  bar.setAttribute('aria-label', main.map(p => `${p.label} ${sgbp(p.v)}`).join(', '));
+  bar.innerHTML = main.map(p => {
+    const share = Math.abs(p.v) / mainSum;
+    return `<div style="flex:${share} 1 0;background:${p.colour}" title="${esc(p.label)} ${sgbp(p.v)}">${share > 0.14 ? `${esc(p.label)} ${sgbp(p.v).replace('.00', '')}` : ''}</div>`;
+  }).join('');
+  const row = p => `<span class="sw" style="--sw:${p.colour}"></span><span>${esc(p.label)} <span class="note">${p.note ? esc(p.note) : p.kwh != null ? `${p.kwh >= 0 ? '+' : '−'}${kwh(Math.abs(p.kwh))}` : ''}</span></span><span class="v ${p.v > 0 ? 'bad' : 'good'}">${sgbp(p.v)}</span>`;
+  let rows = main.map(row).join('');
+  if (other.length) {
+    const os = other.reduce((a, p) => a + p.v, 0);
+    rows += `<span class="sep"></span><span class="sw" style="--sw:${os > 0 ? css('--bad') : css('--good')}"></span><span>${up ? 'Partly offset by' : 'Partly cancelled out by'} <span class="note">${other.map(p => `${esc(p.label.toLowerCase())} ${sgbp(p.v)}`).join(', ')}</span></span><span class="v ${os > 0 ? 'bad' : 'good'}">${sgbp(os)}</span>`;
+  }
+  rows += `<span class="sep"></span><span></span><span><b>Total change</b></span><span class="v ${diff > 0 ? 'bad' : 'good'}">${sgbp(diff)}</span>`;
+  $('#wc-rows').innerHTML = rows;
   const newPlugs = GROUPS.flatMap(g => g.devices).filter(d => d.first && d.first > S(P.b[0]));
-  $('#drivers-sub').textContent = 'Each step is the change in one part of the bill. Usage changes are priced at the earlier period\'s rates and rate changes have their own step, so the steps add up exactly.' +
-    (newPlugs.length ? ` ${newPlugs.map(d => d.name).join(', ')} only ${newPlugs.length > 1 ? 'have' : 'has'} readings from ${newPlugs.map(d => fmtDs(d.first)).join(', ')}. Before that, ${newPlugs.length > 1 ? 'their' : 'its'} use sat in Rest of the house, so part of the shift between those steps is the new plug, not a real change.` : '');
-  const x = [cap(P.bName), ...steps.map(s => s.label), cap(P.aName)];
-  const measure = ['absolute', ...steps.map(() => 'relative'), 'total'];
-  const y = [B.total, ...steps.map(s => s.v), A.total];
-  const text = [gbp0(B.total), ...steps.map(s => sgbp(s.v)), gbp0(A.total)];
-  const hov = [`${cap(P.bName)}: ${gbp(B.total)}`, ...steps.map(s => `${s.label}: ${sgbp(s.v)}<br>${s.sub}`), `${cap(P.aName)}: ${gbp(A.total)}`];
-  plot('waterfall', [{type: 'waterfall', x, y, measure, text, textposition: 'outside', cliponaxis: false, hovertext: hov, hoverinfo: 'text',
-    connector: {line: {color: css('--line'), width: 1}},
-    increasing: {marker: {color: css('--bad')}}, decreasing: {marker: {color: css('--good')}}, totals: {marker: {color: css('--exp')}},
-    textfont: {color: css('--ink'), size: 12}}],
-  {height: 320, margin: {t: 24, b: 70}, yaxis: {tickprefix: '£', rangemode: 'tozero'}, xaxis: {tickangle: -25}});
+  $('#drivers-sub').textContent = 'Each part\'s change in usage is priced at the earlier period\'s rates, and price changes have their own line, so the lines add up exactly to the change in the bill.' +
+    (newPlugs.length ? ` Some plugs only have readings from part-way through (${newPlugs.map(d => `${d.name} from ${fmtDs(d.first)}`).join(', ')}). Before that their use counted as Rest of the house, so part of the shift between those lines is the new plug, not a real change.` : '');
 }
 
 function renderTimeline(last) {
